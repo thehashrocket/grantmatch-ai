@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "next dev  --turbopack --port 3005",
     "build": "prisma generate && next build",
+    "build:vercel": "bash scripts/vercel-build.sh",
     "start": "next start",
     "lint": "biome lint src scripts prisma package.json tsconfig.json next.config.ts postcss.config.mjs biome.json",
     "format": "biome format --write",

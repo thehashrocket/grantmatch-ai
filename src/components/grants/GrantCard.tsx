@@ -29,6 +29,11 @@ import { applyReturnTo } from '@/lib/utils/return-to';
 import { parseSubscoresJson } from '@/lib/utils/match-explanation';
 import { cn } from '@/lib/utils';
 import {
+	formatDeadline,
+	formatDeadlineDate,
+	hasNoClosingDate,
+} from '@/lib/utils/format-deadline';
+import {
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
@@ -40,14 +45,6 @@ interface GrantCardProps {
 	returnTo?: string;
 	returnQuery?: string;
 	summaryTags?: string[];
-}
-
-function formatDate(dateString: string): string {
-	return new Date(dateString).toLocaleDateString('en-US', {
-		month: 'short',
-		day: 'numeric',
-		year: 'numeric',
-	});
 }
 
 export function GrantCard({
@@ -87,12 +84,14 @@ export function GrantCard({
 		? null
 		: (grant.scoreSummary ?? grant.explanation);
 	const deadlineLabel = grant.deadline
-		? formatDate(grant.deadline)
+		? formatDeadlineDate(grant.deadline)
 		: 'Deadline not provided';
 	const deadlineBadge = (() => {
 		if (!grant.deadline) {
 			return {
-				label: 'Deadline TBD',
+				label: hasNoClosingDate(grant.deadlineType)
+					? formatDeadline(null, grant.deadlineType ?? null)
+					: 'Deadline TBD',
 				className: 'bg-slate-100 text-slate-800',
 			};
 		}

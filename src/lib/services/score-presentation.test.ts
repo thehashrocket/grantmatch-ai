@@ -59,4 +59,15 @@ describe('deriveScorePresentation', () => {
 
 		expect(result.confidence).toBe('LOW');
 	});
+
+	it('does not call the deadline missing for an ongoing grant', () => {
+		const unknownFor = (deadlineType: string | null) =>
+			deriveScorePresentation({
+				grant: { fitScore: 8, deadline: null, deadlineType },
+				subscores: null,
+			}).scoreReasons.unknown;
+
+		expect(unknownFor('ONGOING')).not.toContain('Deadline not provided');
+		expect(unknownFor(null)).toContain('Deadline not provided');
+	});
 });

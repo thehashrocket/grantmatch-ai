@@ -4,6 +4,7 @@ import {
 	type FundingAmountInput,
 	type FundingAmountStatus,
 } from '@/lib/utils/funding-amount';
+import { hasNoClosingDate } from '@/lib/utils/format-deadline';
 
 type ScoreReasonBuckets = {
 	matched: string[];
@@ -17,6 +18,7 @@ type ScorePresentationGrant = FundingAmountInput & {
 	eligibleApplicants?: string | null;
 	eligibleGeographies?: string | null;
 	deadline?: Date | string | null;
+	deadlineType?: string | null;
 };
 
 const hasContent = (value?: string | null) =>
@@ -153,7 +155,7 @@ export const deriveScorePresentation = ({
 	const hasPurpose = hasContent(grant.purpose);
 	const hasApplicants = hasContent(grant.eligibleApplicants);
 	const hasGeography = hasContent(grant.eligibleGeographies);
-	const hasDeadline = !!grant.deadline;
+	const hasDeadline = !!grant.deadline || hasNoClosingDate(grant.deadlineType);
 
 	const purposeScore = extractSubscore(subscores, 'purpose');
 	const eligibilityScore = extractSubscore(subscores, 'eligibility');

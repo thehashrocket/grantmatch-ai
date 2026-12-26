@@ -28,6 +28,7 @@ type TestGrant = {
 	title: string;
 	url: string;
 	deadline: Date | null;
+	deadlineType: $Enums.GrantDeadlineType | null;
 	source: $Enums.GrantSource;
 	purpose: string | null;
 	estimatedTotalFunding: bigint | null;
@@ -303,6 +304,7 @@ const addGrant = (
 		title: `Grant ${id}`,
 		url: 'https://example.com',
 		deadline: null,
+		deadlineType: null,
 		source: $Enums.GrantSource.CALIFORNIA,
 		purpose: null,
 		estimatedTotalFunding: null,
@@ -543,6 +545,17 @@ describe('bookmarkRouter', () => {
 		});
 		expect(allResult.items).toHaveLength(1);
 		expect(allResult.items[0]?.id).toBe('bm-a');
+	});
+
+	it('passes the deadline type on to the grant card', async () => {
+		addGrant('ongoing');
+		state.grants[0].deadlineType = $Enums.GrantDeadlineType.ONGOING;
+		const caller = createCaller();
+		await caller.toggle({ grantId: 'ongoing' });
+
+		const { items } = await caller.list({});
+
+		expect(items[0]?.grant.deadlineType).toBe('ONGOING');
 	});
 
 	it('filters bookmarks by note presence', async () => {

@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select';
 import { Search, Filter, X } from 'lucide-react';
 import type { GrantSearchFilters } from '@/lib/types/grant';
+import { formatDeadlineDate } from '@/lib/utils/format-deadline';
 
 interface GrantSearchFormProps {
 	filters: GrantSearchFilters;
@@ -327,7 +328,7 @@ export function GrantSearchForm({
 							)}
 							{filters.minDeadline && (
 								<span className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-orange-100 text-orange-800 rounded">
-									From: {new Date(filters.minDeadline).toLocaleDateString()}
+									From: {formatDeadlineDate(filters.minDeadline)}
 									<button
 										type="button"
 										onClick={() => handleInputChange('minDeadline', '')}
@@ -339,7 +340,7 @@ export function GrantSearchForm({
 							)}
 							{filters.maxDeadline && (
 								<span className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-orange-100 text-orange-800 rounded">
-									To: {new Date(filters.maxDeadline).toLocaleDateString()}
+									To: {formatDeadlineDate(filters.maxDeadline)}
 									<button
 										type="button"
 										onClick={() => handleInputChange('maxDeadline', '')}

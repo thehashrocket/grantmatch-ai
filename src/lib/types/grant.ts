@@ -32,6 +32,7 @@ export interface GrantMatch {
 	awardFloor?: number | null;
 	awardCeiling?: number | null;
 	deadline: string | null;
+	deadlineType?: string | null;
 	daysUntilDeadline?: number | null;
 	source: string; // State name or 'Federal'
 	detailsStatus?: 'UNKNOWN' | 'FETCHING' | 'AVAILABLE' | 'FAILED';

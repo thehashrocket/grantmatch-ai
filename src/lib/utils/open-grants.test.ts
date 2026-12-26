@@ -4,7 +4,7 @@ import { isGrantOpen, openGrantsWhere } from './open-grants';
 const NOW = new Date('2026-12-26T17:30:00Z');
 
 describe('openGrantsWhere', () => {
-	it('keeps grants with no deadline type, which is how the syncs store them', () => {
+	it('keeps grants with no deadline type, as most synced grants have none', () => {
 		expect(openGrantsWhere(NOW).AND).toContainEqual({
 			OR: [{ deadlineType: null }, { deadlineType: { not: 'CLOSED' } }],
 		});
@@ -34,6 +34,15 @@ describe('isGrantOpen', () => {
 	it('keeps a grant open through its due date', () => {
 		const deadline = new Date('2026-12-26T00:00:00Z');
 		expect(isGrantOpen({ ...grant, deadline }, NOW)).toBe(true);
+	});
+
+	it('keeps a grant open on the evening of its due date in California', () => {
+		const deadline = new Date('2026-12-26T00:00:00Z');
+		const evening = new Date('2026-12-27T02:17:00Z');
+		expect(isGrantOpen({ ...grant, deadline }, evening)).toBe(true);
+		expect(openGrantsWhere(evening).AND).toContainEqual({
+			OR: [{ deadline: null }, { deadline: { gte: deadline } }],
+		});
 	});
 
 	it('closes a grant the day after its due date', () => {

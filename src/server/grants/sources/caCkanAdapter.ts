@@ -10,6 +10,7 @@ import {
 	normalizeList,
 	normalizeString,
 	parseDateLoose,
+	parseDeadline,
 	pickField,
 } from '@/server/grants/ingest/normalize';
 import type { GrantSourceAdapter } from '@/server/grants/ingest/types';
@@ -130,7 +131,9 @@ export const caCkanAdapter: GrantSourceAdapter = {
 			pickField(record, candidates.eligibleGeographies),
 		);
 		const openDate = parseDateLoose(pickField(record, candidates.openDate));
-		const deadline = parseDateLoose(pickField(record, candidates.deadline));
+		const { deadline, deadlineType } = parseDeadline(
+			pickField(record, candidates.deadline),
+		);
 		const opportunityType = normalizeString(
 			pickField(record, candidates.opportunityType),
 		);
@@ -172,6 +175,9 @@ export const caCkanAdapter: GrantSourceAdapter = {
 			eligibleGeographies,
 			openDate: openDate?.toISOString() ?? null,
 			deadline: deadline?.toISOString() ?? null,
+			// Only for undated grants, so saved ones pick up their type on the next
+			// sync without rewriting every dated grant too.
+			deadlineType: deadline ? undefined : (deadlineType ?? undefined),
 			opportunityType,
 		});
 
@@ -189,6 +195,7 @@ export const caCkanAdapter: GrantSourceAdapter = {
 			eligibleGeographies,
 			openDate,
 			deadline,
+			deadlineType,
 			opportunityType,
 			currentAsOf,
 			portalId,

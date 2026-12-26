@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { parseDateFlexible } from '@/lib/utils';
+import { isPastDeadline } from '@/lib/utils/deadline-day';
 import { $Enums } from '@/prisma/generated/client';
 
 export function pickField(
@@ -38,6 +39,25 @@ export function parseDateLoose(value: unknown): Date | undefined {
 	return parsed ?? undefined;
 }
 
+/**
+ * Reads a deadline that may be a date or the word "Ongoing", which California
+ * uses for grants with no closing date. Anything else has no type.
+ */
+export function parseDeadline(value: unknown): {
+	deadline: Date | undefined;
+	deadlineType: $Enums.GrantDeadlineType | null;
+} {
+	const deadline = parseDateLoose(value);
+	if (deadline) {
+		return { deadline, deadlineType: $Enums.GrantDeadlineType.FIXED };
+	}
+	const isOngoing = normalizeString(value)?.toLowerCase() === 'ongoing';
+	return {
+		deadline: undefined,
+		deadlineType: isOngoing ? $Enums.GrantDeadlineType.ONGOING : null,
+	};
+}
+
 export function sha256(value: string): string {
 	return createHash('sha256').update(value).digest('hex');
 }
@@ -72,7 +92,7 @@ export function computeStatus(
 	const isClosedByText = ['closed', 'inactive', 'expired', 'ended'].some(
 		(marker) => norm.includes(marker),
 	);
-	const isClosedByDate = !!deadline && deadline.getTime() < now.getTime();
+	const isClosedByDate = isPastDeadline(deadline, now);
 
 	if (isClosedByText || isClosedByDate) {
 		return { status: $Enums.GrantStatus.CLOSED, closedAt: deadline ?? now };

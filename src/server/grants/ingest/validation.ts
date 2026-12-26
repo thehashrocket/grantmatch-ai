@@ -16,6 +16,7 @@ export const normalizedGrantSchema = z.object({
 	eligibleGeographies: z.string().optional(),
 	openDate: z.date().optional(),
 	deadline: z.date().optional(),
+	deadlineType: z.enum($Enums.GrantDeadlineType).nullable().optional(),
 	opportunityType: z.string().optional(),
 	currentAsOf: z.date().optional(),
 	portalId: z.number().int().nullable().optional(),

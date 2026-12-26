@@ -1,8 +1,17 @@
 import { db } from '@/lib/db';
 import { openGrantsWhere } from '@/lib/utils/open-grants';
-import type { GrantSource } from '@/prisma/generated/client';
+import type { GrantSource, Prisma } from '@/prisma/generated/client';
 
 const PAGE_SIZE = 24;
+
+// Soonest deadline first. Grants without a deadline go last: Postgres already
+// sorts nulls last on ASC, but the order is deliberate, so it is spelled out.
+// `id` is unique, so tied grants can't repeat or go missing between pages.
+const PUBLIC_GRANTS_ORDER = [
+	{ deadline: { sort: 'asc', nulls: 'last' } },
+	{ createdAt: 'desc' },
+	{ id: 'desc' },
+] satisfies Prisma.GrantOrderByWithRelationInput[];
 
 export async function getPublicGrants({
 	source,
@@ -35,7 +44,7 @@ export async function getPublicGrants({
 				eligibleApplicants: true,
 				updatedAt: true,
 			},
-			orderBy: { updatedAt: 'desc' },
+			orderBy: PUBLIC_GRANTS_ORDER,
 			skip: (page - 1) * limit,
 			take: limit,
 		}),

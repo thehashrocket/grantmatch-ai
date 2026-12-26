@@ -10,6 +10,7 @@ import {
 	parseFundingAmount,
 	toSmartTitleCase,
 } from '@/lib/utils';
+import { isPastDeadline } from '@/lib/utils/deadline-day';
 import {
 	calculateGrantFitScore,
 	FIT_SCORE_VERSION,
@@ -150,8 +151,7 @@ function computeStatus(
 	const isExplicitlyClosed = ['closed', 'inactive', 'expired'].some((term) =>
 		normalizedStatus.includes(term),
 	);
-	const isClosedByDate =
-		deadline !== null && deadline.getTime() < now.getTime();
+	const isClosedByDate = isPastDeadline(deadline, now);
 
 	if (isExplicitlyClosed || isClosedByDate) {
 		return { status: $Enums.GrantStatus.CLOSED, closedAt: deadline ?? now };

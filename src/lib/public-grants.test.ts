@@ -79,6 +79,39 @@ describe('getPublicGrants', () => {
 		expect(args?.take).toBe(10);
 	});
 
+	it('lists the soonest deadline first and grants without one last', async () => {
+		mocks.grantFindMany.mockResolvedValue([]);
+		mocks.grantCount.mockResolvedValue(0);
+
+		await getPublicGrants({});
+
+		const { orderBy } = mocks.grantFindMany.mock.calls.at(-1)?.[0] ?? {};
+		expect(orderBy?.[0]).toEqual({ deadline: { sort: 'asc', nulls: 'last' } });
+	});
+
+	it('breaks ties on newest, then on the unique id, so pages stay stable', async () => {
+		mocks.grantFindMany.mockResolvedValue([]);
+		mocks.grantCount.mockResolvedValue(0);
+
+		await getPublicGrants({ page: 2 });
+
+		const { orderBy } = mocks.grantFindMany.mock.calls.at(-1)?.[0] ?? {};
+		expect(orderBy?.slice(1)).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+	});
+
+	it('uses the same order on a single-source list', async () => {
+		mocks.grantFindMany.mockResolvedValue([]);
+		mocks.grantCount.mockResolvedValue(0);
+
+		await getPublicGrants({});
+		await getPublicGrants({ source: 'CALIFORNIA' });
+
+		const [all, bySource] = mocks.grantFindMany.mock.calls.map(
+			([args]) => args.orderBy,
+		);
+		expect(bySource).toEqual(all);
+	});
+
 	it('computes totalPages correctly', async () => {
 		mocks.grantFindMany.mockResolvedValue([]);
 		mocks.grantCount.mockResolvedValue(25);

@@ -1,5 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises';
 
+import { isPastDeadline } from '@/lib/utils/deadline-day';
+
 const MAX_RETRIES = 5;
 const BASE_BACKOFF_MS = 500;
 const DEFAULT_TIMEOUT_MS = 12_000;
@@ -112,7 +114,7 @@ export function normalizeOppStatusToGrantStatus(
 	now = new Date(),
 ): { status: 'OPEN' | 'CLOSED' | 'UNKNOWN'; closedAt: Date | null } {
 	const norm = oppStatus?.toLowerCase() ?? '';
-	const closedByDate = !!closeDate && closeDate.getTime() < now.getTime();
+	const closedByDate = isPastDeadline(closeDate, now);
 	if (['closed', 'archived'].includes(norm) || closedByDate) {
 		return { status: 'CLOSED', closedAt: closeDate ?? now };
 	}

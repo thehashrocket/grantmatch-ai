@@ -24,6 +24,7 @@ import { DEFAULT_SAVED_VIEWS } from '@/lib/bookmarks/saved-views';
 import { BulkActionBar } from '@/components/bookmarks/BulkActionBar';
 import { useBookmarkFilters } from '@/components/bookmarks/useBookmarkFilters';
 import { defaultBookmarkFilters } from '@/lib/utils/bookmark-filters';
+import { isDueWithinDays } from '@/lib/utils/deadline-day';
 import {
 	Select,
 	SelectContent,
@@ -133,14 +134,10 @@ export function BookmarksPage() {
 	const filteredBookmarks = useMemo(() => {
 		let next = bookmarks;
 		if (dueSoon) {
-			const now = new Date();
-			const cutoff = new Date(now);
-			cutoff.setDate(now.getDate() + 14);
-			next = next.filter((bookmark) => {
-				if (!bookmark.grant.deadline) return false;
-				const deadline = new Date(bookmark.grant.deadline);
-				return deadline >= now && deadline <= cutoff;
-			});
+			next = next.filter(
+				({ grant }) =>
+					!!grant.deadline && isDueWithinDays(new Date(grant.deadline), 14),
+			);
 		}
 		if (minFitScore !== null) {
 			next = next.filter((bookmark) => bookmark.grant.fitScore >= minFitScore);

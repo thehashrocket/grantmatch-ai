@@ -114,6 +114,19 @@ describe('grantJsonLd', () => {
 		expect(ld.name).toBe('Test Grant');
 	});
 
+	it('uses the official listing address', () => {
+		expect(grantJsonLd(baseGrant).url).toBe('https://example.com/grant');
+		const federal = {
+			...baseGrant,
+			source: 'FEDERAL',
+			sourceRecordId: '361474',
+			url: 'https://www.grants.gov/search-results-detail/RUS-26-01-DLT',
+		} as Parameters<typeof grantJsonLd>[0];
+		expect(grantJsonLd(federal).url).toBe(
+			'https://www.grants.gov/search-results-detail/361474',
+		);
+	});
+
 	it('uses estimatedTotalFunding first for price', () => {
 		const grant = {
 			...baseGrant,

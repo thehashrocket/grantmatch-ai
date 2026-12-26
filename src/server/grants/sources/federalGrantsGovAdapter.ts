@@ -8,6 +8,7 @@ import {
 	parseFederalDateMMDDYYYY,
 	postJsonWithRetry,
 } from '@/server/grants/sources/federalClient';
+import { grantsGovListingUrl } from '@/lib/utils/listing-url';
 import { $Enums } from '@/prisma/generated/client';
 
 type OppHit = {
@@ -119,11 +120,12 @@ export const federalGrantsGovAdapter: GrantSourceAdapter = {
 		const awardFloor = toBigInt(hit.awardFloor);
 		const awardCeiling = toBigInt(hit.awardCeiling);
 
-		const url = `https://www.grants.gov/search-results-detail/${encodeURIComponent(hit.number ?? id)}`;
-
 		const contentHash = computeContentHash({
 			title,
-			url,
+			// The address this used to save, kept so the hash doesn't change. A new
+			// hash would rewrite every federal grant in one sync, and that rewrite
+			// also clears fields the search feed leaves out, such as currentAsOf.
+			url: grantsGovListingUrl(hit.number ?? id),
 			grantor: agency,
 			agencyCode,
 			openDate: openDate?.toISOString() ?? null,
@@ -139,7 +141,7 @@ export const federalGrantsGovAdapter: GrantSourceAdapter = {
 			sourceRecordId: id,
 			sourceKey: undefined,
 			number: number ?? undefined,
-			url,
+			url: grantsGovListingUrl(id),
 			title,
 			grantor: agency,
 			agencyCode: agencyCode ?? undefined,

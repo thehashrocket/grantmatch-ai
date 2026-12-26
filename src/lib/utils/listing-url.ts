@@ -1,10 +1,15 @@
+/** Grants.gov only recognizes its numeric ID here, not the opportunity number. */
+export function grantsGovListingUrl(id: string): string {
+	return `https://www.grants.gov/search-results-detail/${encodeURIComponent(id)}`;
+}
+
 /**
  * The web page for a grant's official listing, or null if there isn't a usable
  * one. Addresses come from the source feeds, so only http(s) ones become links.
  *
- * Federal grants are looked up by Grants.gov's numeric ID instead of `url`. The
- * sync saves an address built from the opportunity number, which Grants.gov
- * doesn't recognize: it sends the visitor to its home page.
+ * Federal grants use their Grants.gov ID instead of `url`. Older rows still hold
+ * an address built from the opportunity number, which Grants.gov sends to its
+ * home page, so link to a grant with this rather than with `grant.url`.
  */
 export function getListingUrl(grant: {
 	source: string;
@@ -14,7 +19,7 @@ export function getListingUrl(grant: {
 	const id = grant.sourceRecordId ?? '';
 	const address =
 		grant.source === 'FEDERAL' && /^\d+$/.test(id)
-			? `https://www.grants.gov/search-results-detail/${id}`
+			? grantsGovListingUrl(id)
 			: grant.url;
 	try {
 		const url = new URL(address ?? '');

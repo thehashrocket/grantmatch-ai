@@ -17,6 +17,7 @@ import {
 } from '@/lib/utils/grant-scoring';
 import { deriveScorePresentation } from '@/lib/services/score-presentation';
 import { parseSubscoresJson } from '@/lib/utils/match-explanation';
+import { getListingUrl } from '@/lib/utils/listing-url';
 
 export interface GrantService {
 	searchGrants(
@@ -108,7 +109,7 @@ export class GrantServiceImpl implements GrantService {
 		return {
 			id: grant.id,
 			title: grant.title,
-			url: grant.url,
+			url: getListingUrl(grant)?.href ?? '',
 			internalUrl: `/grants/${grant.id}`,
 			fitScore,
 			explanation: baseExplanation,

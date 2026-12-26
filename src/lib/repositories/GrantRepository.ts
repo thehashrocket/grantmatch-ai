@@ -11,6 +11,7 @@ const grantSelect = {
 	id: true,
 	title: true,
 	url: true,
+	sourceRecordId: true,
 	deadline: true,
 	deadlineType: true,
 	openDate: true,

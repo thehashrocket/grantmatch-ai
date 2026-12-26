@@ -14,6 +14,7 @@ const baseGrant: GrantRecord = {
 	id: 'g1',
 	title: 'Test Grant',
 	url: 'https://example.com',
+	sourceRecordId: null,
 	deadline: null,
 	deadlineType: null,
 	openDate: null,
@@ -163,6 +164,28 @@ describe('GrantServiceImpl', () => {
 
 		expect(repo.usedOrgPath).toBe(true);
 		expect(result.grants[0].reasons?.[0].label).toBe('Focus area match');
+	});
+
+	it('links federal grants by Grants.gov ID, whatever address is saved', async () => {
+		class FederalRepo extends MockGrantRepository {
+			async findWithFilters(): Promise<GrantRecord[]> {
+				return [
+					{
+						...baseGrant,
+						source: 'FEDERAL',
+						sourceRecordId: '361474',
+						url: 'https://www.grants.gov/search-results-detail/RUS-26-01-DLT',
+					},
+				];
+			}
+		}
+		const service: GrantService = new GrantServiceImpl(new FederalRepo());
+
+		const [grant] = await service.searchGrants(filters);
+
+		expect(grant.url).toBe(
+			'https://www.grants.gov/search-results-detail/361474',
+		);
 	});
 
 	it('passes the deadline type on to the grant card', async () => {

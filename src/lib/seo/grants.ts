@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { Grant, GrantDetail } from '@/prisma/generated/client';
 import { SITE_URL } from '@/lib/seo/site-url';
+import { getListingUrl } from '@/lib/utils/listing-url';
 import { isGrantOpen } from '@/lib/utils/open-grants';
 
 type GrantWithDetails = Grant & { details: GrantDetail | null };
@@ -48,7 +49,7 @@ export function grantJsonLd(grant: GrantWithDetails): Record<string, unknown> {
 		'@type': 'CreativeWork',
 		name: grant.title,
 		...(description && { description }),
-		url: grant.url,
+		url: getListingUrl(grant)?.href,
 		dateModified: grant.updatedAt?.toISOString(),
 		...(grant.deadline && { expires: grant.deadline.toISOString() }),
 		...(fundingAmount && {

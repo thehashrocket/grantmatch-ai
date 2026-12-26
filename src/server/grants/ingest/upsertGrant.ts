@@ -81,6 +81,10 @@ export async function upsertGrantFromNormalized(
 			data: {
 				lastSeenAt: normalized.lastSeenAt,
 				currentAsOf: normalized.currentAsOf,
+				// Loading a federal grant's details used to replace the agency's name
+				// with a contact person's. The content hash comes from the feed, so
+				// those grants look unchanged, and this is what puts the name back.
+				grantor: normalized.grantor,
 				closedAt: isClosed ? existing.closedAt : null,
 				...metaUpdate,
 			},

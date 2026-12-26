@@ -196,6 +196,8 @@ export function mapFederalFetchOpportunity(
 		parseDateFlexible(synopsis.postingDateStr);
 	const currentAsOf = parseDateFlexible(synopsis.lastUpdatedDate);
 
+	// No `grantor` here. The nightly sync saves the agency from the search feed,
+	// and `synopsis.agencyName` can hold a contact person instead of an agency.
 	const grantPatch: Prisma.GrantUncheckedUpdateInput = {
 		...base.grantPatch,
 		agencyCode:
@@ -206,13 +208,6 @@ export function mapFederalFetchOpportunity(
 		openDate: openDate ?? base.grantPatch?.openDate,
 		currentAsOf: currentAsOf ?? base.grantPatch?.currentAsOf,
 		cfdaList: cfdaList ?? (base.grantPatch?.cfdaList as Prisma.InputJsonValue),
-		grantor:
-			pickString(
-				synopsis.agencyName ?? null,
-				(data.agencyDetails as { agencyName?: string } | undefined)?.agencyName,
-				(data.topAgencyDetails as { agencyName?: string } | undefined)
-					?.agencyName,
-			) ?? (base.grantPatch?.grantor as string | undefined),
 	};
 
 	if (!grant.number && data.opportunityNumber) {

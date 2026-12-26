@@ -54,11 +54,11 @@ const grant = {
 	attachments: [],
 } as unknown as InitialGrant;
 
-const render = () =>
+const render = (overrides: Partial<InitialGrant> = {}) =>
 	renderToStaticMarkup(
 		createElement(GrantDetailsClient, {
 			grantId: 'grant-1',
-			initialGrant: grant,
+			initialGrant: { ...grant, ...overrides },
 		}),
 	);
 
@@ -87,6 +87,31 @@ describe('GrantDetailsClient', () => {
 		expect(html).not.toContain('Fit score:');
 		expect(enabledFor(mocks.statusMap)).toBe(false);
 		expect(enabledFor(mocks.scoreMap)).toBe(false);
+	});
+
+	it('shows the deadline to signed-out and signed-in visitors', () => {
+		const deadline = new Date('2099-01-15T00:00:00Z');
+		for (const session of [
+			{ data: null, status: 'unauthenticated' },
+			{
+				data: { user: { id: 'user-1', organizationId: 'org-1' } },
+				status: 'authenticated',
+			},
+		]) {
+			mocks.useSession.mockReturnValue(session);
+			expect(render({ deadline })).toContain(
+				'Application deadline: Jan 15, 2099',
+			);
+		}
+	});
+
+	it('marks a grant whose due date has passed as closed', () => {
+		mocks.useSession.mockReturnValue({ data: null, status: 'unauthenticated' });
+
+		const html = render({ deadline: new Date('2020-01-15T00:00:00Z') });
+
+		expect(html).toContain('Closed. Applications were due Jan 15, 2020.');
+		expect(html).not.toContain('Application deadline:');
 	});
 
 	it('points signed-in visitors without an organization to onboarding', () => {

@@ -23,6 +23,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
+import { describeDeadline } from '@/lib/utils/format-deadline';
 import { resolveBackTarget } from '@/lib/utils/return-to';
 
 type GrantData = Prisma.GrantGetPayload<{
@@ -175,6 +176,7 @@ export default function GrantDetailsClient({
 						) : null}
 					</div>
 				</div>
+				<p className="font-medium">{describeDeadline(grant)}</p>
 				{hasOrganization ? (
 					<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
 						<span>Fit score:</span>

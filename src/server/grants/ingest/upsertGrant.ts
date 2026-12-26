@@ -61,6 +61,10 @@ export async function upsertGrantFromNormalized(
 	);
 	const contentChanged = existing.contentHash !== normalized.contentHash;
 
+	// Matching skips any grant with a closedAt, so an open grant must not keep
+	// the date it was closed on.
+	const isClosed = normalized.status === $Enums.GrantStatus.CLOSED;
+
 	const detailMeta = buildDetailMeta(normalized, now);
 	if (!contentChanged && !statusTransition.changed) {
 		if (normalized.details) {
@@ -77,6 +81,7 @@ export async function upsertGrantFromNormalized(
 			data: {
 				lastSeenAt: normalized.lastSeenAt,
 				currentAsOf: normalized.currentAsOf,
+				closedAt: isClosed ? existing.closedAt : null,
 				...metaUpdate,
 			},
 		});
@@ -84,8 +89,9 @@ export async function upsertGrantFromNormalized(
 	}
 
 	const updateData = { ...toGrantData(normalized, existing), ...detailMeta };
-	updateData.closedAt =
-		normalized.closedAt ?? statusTransition.closedAt ?? existing.closedAt;
+	updateData.closedAt = isClosed
+		? (normalized.closedAt ?? statusTransition.closedAt ?? existing.closedAt)
+		: null;
 	updateData.status = statusTransition.nextStatus ?? normalized.status;
 
 	const beforeDetail = normalized.details
@@ -253,6 +259,7 @@ function toGrantData(normalized: NormalizedGrantInput, existing?: Grant) {
 		url: normalized.url,
 		title: normalized.title,
 		deadline: normalized.deadline ?? null,
+		deadlineType: normalized.deadlineType,
 		openDate: normalized.openDate ?? null,
 		stateAgency: normalized.stateAgency,
 		matchFunding: normalized.matchFunding,
@@ -307,6 +314,7 @@ function mapGrantToComparable(grant: Grant) {
 		url: grant.url,
 		title: grant.title,
 		deadline: grant.deadline?.toISOString() ?? null,
+		deadlineType: grant.deadlineType,
 		openDate: grant.openDate?.toISOString() ?? null,
 		stateAgency: grant.stateAgency,
 		matchFunding: grant.matchFunding,

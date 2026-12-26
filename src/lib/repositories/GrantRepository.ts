@@ -3,6 +3,7 @@
 import { db } from '@/lib/db';
 import { ensureGrantMatches } from '@/server/grants/match/upsertGrantMatch';
 import type { GrantSearchFilters } from '@/lib/types/grant';
+import { startOfDeadlineDay } from '@/lib/utils/deadline-day';
 import type { Prisma } from '@/prisma/generated/client';
 import type { $Enums } from '@/prisma/generated/client';
 
@@ -215,19 +216,17 @@ export class PrismaGrantRepository implements GrantRepository {
 
 			whereConditions.deadline = deadlineFilter;
 		} else if (deadlineWithinDays && !Number.isNaN(deadlineWithinDays)) {
-			const start = new Date();
-			start.setHours(0, 0, 0, 0);
+			const start = startOfDeadlineDay();
 			const end = new Date(start);
-			end.setDate(start.getDate() + deadlineWithinDays);
-			end.setHours(23, 59, 59, 999);
+			end.setUTCDate(start.getUTCDate() + deadlineWithinDays);
+			end.setUTCHours(23, 59, 59, 999);
 
 			whereConditions.deadline = {
 				gte: start,
 				lte: end,
 			};
 		} else {
-			const today = new Date();
-			today.setHours(0, 0, 0, 0);
+			const today = startOfDeadlineDay();
 
 			const defaultDeadlineConditions: Prisma.GrantWhereInput[] = [
 				{ deadline: { gte: today } },

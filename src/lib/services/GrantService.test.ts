@@ -164,4 +164,17 @@ describe('GrantServiceImpl', () => {
 		expect(repo.usedOrgPath).toBe(true);
 		expect(result.grants[0].reasons?.[0].label).toBe('Focus area match');
 	});
+
+	it('passes the deadline type on to the grant card', async () => {
+		class OngoingRepo extends MockGrantRepository {
+			async findWithFilters(): Promise<GrantRecord[]> {
+				return [{ ...baseGrant, deadlineType: 'ONGOING' }];
+			}
+		}
+		const service: GrantService = new GrantServiceImpl(new OngoingRepo());
+
+		const [grant] = await service.searchGrants(filters);
+
+		expect(grant.deadlineType).toBe('ONGOING');
+	});
 });

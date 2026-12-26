@@ -15,12 +15,25 @@ export const applyReturnTo = (
 	return `${internalUrl}${joinChar}returnTo=${encodeURIComponent(returnTo)}`;
 };
 
-export const resolveBackTarget = (returnToParam?: string | null): string => {
-	if (!returnToParam) return '/bookmarks';
+const PLACEHOLDER_ORIGIN = 'https://internal.invalid';
+
+// `returnTo` comes from the query string, so anyone can craft it. Parsing it
+// the way a browser does catches `//host` and its variants, which start with a
+// slash but leave the site.
+const isInternalPath = (target: string): boolean =>
+	target.startsWith('/') &&
+	new URL(target, PLACEHOLDER_ORIGIN).origin === PLACEHOLDER_ORIGIN;
+
+export const resolveBackTarget = (
+	returnToParam?: string | null,
+	fallback = '/bookmarks',
+): string => {
+	if (!returnToParam) return fallback;
 	try {
-		return decodeURIComponent(returnToParam);
+		const target = decodeURIComponent(returnToParam);
+		return isInternalPath(target) ? target : fallback;
 	} catch (error) {
 		console.error('Failed to decode returnTo param', error);
-		return '/bookmarks';
+		return fallback;
 	}
 };

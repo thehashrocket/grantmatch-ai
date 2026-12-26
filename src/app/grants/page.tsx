@@ -1,28 +1,33 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { getPublicGrants } from '@/lib/public-grants';
+import { getGrantSources, getPublicGrants } from '@/lib/public-grants';
+import { SITE_URL } from '@/lib/seo/site-url';
 import { getFundingAmountInfo } from '@/lib/utils/funding-amount';
 import { formatDeadline } from '@/lib/utils/format-deadline';
 
 export const metadata: Metadata = {
 	title: 'Browse Grants for Nonprofits | GrantMatch AI',
 	description:
-		'Discover federal, California, and Ohio grants for nonprofits. Filter by source, deadline, and funding amount — no account required.',
-	alternates: { canonical: 'https://aigrantmatch.com/grants' },
+		'Browse open federal and California grants for nonprofits, with deadlines and funding amounts. No account required.',
+	alternates: { canonical: `${SITE_URL}/grants` },
 	openGraph: {
 		title: 'Browse Grants for Nonprofits | GrantMatch AI',
 		description:
-			'Discover federal, California, and Ohio grants for nonprofits. Filter by source, deadline, and funding amount — no account required.',
+			'Browse open federal and California grants for nonprofits, with deadlines and funding amounts. No account required.',
 		type: 'website',
 	},
 };
 
 const SOURCE_PAGES = [
-	{ href: '/grants/source/federal', label: 'Federal Grants' },
-	{ href: '/grants/source/california', label: 'California Grants' },
-	{ href: '/grants/source/ohio', label: 'Ohio Grants' },
-	{ href: '/grants/source/other', label: 'Other Grants' },
-];
+	{ source: 'FEDERAL', href: '/grants/source/federal', label: 'Federal Grants' },
+	{
+		source: 'CALIFORNIA',
+		href: '/grants/source/california',
+		label: 'California Grants',
+	},
+	{ source: 'OHIO', href: '/grants/source/ohio', label: 'Ohio Grants' },
+	{ source: 'OTHER', href: '/grants/source/other', label: 'Other Grants' },
+] as const;
 
 function formatFunding(
 	estimatedTotalFunding: bigint | null,
@@ -38,7 +43,14 @@ function formatFunding(
 }
 
 export default async function GrantsBrowsePage() {
-	const { grants, total, totalPages } = await getPublicGrants({ page: 1 });
+	const [{ grants, total, totalPages }, sources] = await Promise.all([
+		getPublicGrants({ page: 1 }),
+		getGrantSources(),
+	]);
+	// Only link to sources that have something open to show.
+	const sourcePages = SOURCE_PAGES.filter(({ source }) =>
+		sources.includes(source),
+	);
 
 	return (
 		<div className="max-w-5xl mx-auto px-4 py-12 sm:px-6 lg:px-8">
@@ -47,13 +59,13 @@ export default async function GrantsBrowsePage() {
 					Grants for Nonprofits
 				</h1>
 				<p className="text-lg text-gray-600 dark:text-gray-400 max-w-2xl">
-					Browse {total.toLocaleString()} open grants from federal and state
-					funding sources. No account required to explore opportunities.
+					There are {total.toLocaleString()} open federal and state grants right
+					now. Open any of the ones below without an account.
 				</p>
 			</div>
 
 			<div className="flex flex-wrap gap-3 mb-10">
-				{SOURCE_PAGES.map(({ href, label }) => (
+				{sourcePages.map(({ href, label }) => (
 					<Link
 						key={href}
 						href={href}
@@ -116,7 +128,8 @@ export default async function GrantsBrowsePage() {
 					<Link href="/register" className="text-blue-600 dark:text-blue-400 hover:underline">
 						Sign up free
 					</Link>{' '}
-					to search, filter, and get AI-matched recommendations.
+					to search and filter all of them and see fit scores for your
+					organization.
 				</p>
 			)}
 		</div>

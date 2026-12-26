@@ -7,12 +7,14 @@ export async function proxy(request: NextRequest) {
 	const pathname = request.nextUrl.pathname;
 
 	const publicPrefixes = ['/login', '/register', '/verify-email', '/api'];
+	// `/grants` is deliberately absent: the browse, source and detail pages are
+	// public. Anything tied to a user or organization on them (bookmarks, notes,
+	// fit scores) loads through protected tRPC procedures instead.
 	const protectedPrefixes = [
 		'/dashboard',
 		'/profile',
 		'/org',
 		'/admin',
-		'/grants',
 		'/onboarding',
 	];
 	const isPublicRoute = publicPrefixes.some((prefix) =>

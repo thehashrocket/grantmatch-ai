@@ -95,8 +95,25 @@ describe('getPublicGrants', () => {
 		await getPublicGrants({});
 
 		const whereArg = mocks.grantFindMany.mock.calls.at(-1)?.[0]?.where;
-		expect(whereArg?.deadlineType?.not).toBe('CLOSED');
 		expect(whereArg?.status?.not).toBe('CLOSED');
+		expect(whereArg?.AND).toContainEqual({
+			OR: [{ deadlineType: null }, { deadlineType: { not: 'CLOSED' } }],
+		});
+	});
+
+	it('selects no bookmark, organization or score data', async () => {
+		mocks.grantFindMany.mockResolvedValue([]);
+		mocks.grantCount.mockResolvedValue(0);
+
+		await getPublicGrants({});
+
+		const selected = Object.keys(
+			mocks.grantFindMany.mock.calls.at(-1)?.[0]?.select ?? {},
+		);
+		expect(selected).toContain('title');
+		for (const field of ['bookmarks', 'grantMatches', 'fitScore']) {
+			expect(selected).not.toContain(field);
+		}
 	});
 });
 
@@ -139,7 +156,7 @@ describe('getIndexableGrantIds', () => {
 		await getIndexableGrantIds();
 
 		const whereArg = mocks.grantFindMany.mock.calls.at(-1)?.[0]?.where;
-		expect(whereArg?.deadlineType?.not).toBe('CLOSED');
+		expect(whereArg?.status?.not).toBe('CLOSED');
 	});
 });
 

@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
 import type { Grant, GrantDetail } from '@/prisma/generated/client';
+import { SITE_URL } from '@/lib/seo/site-url';
+import { isGrantOpen } from '@/lib/utils/open-grants';
 
 type GrantWithDetails = Grant & { details: GrantDetail | null };
-
-const BASE_URL =
-	process.env.NEXT_PUBLIC_APP_URL ?? 'https://aigrantmatch.com';
 
 export function truncateDescription(
 	text: string | null | undefined,
@@ -20,10 +19,7 @@ export function grantMetadata(grant: GrantWithDetails): Metadata {
 		grant.details?.purpose ??
 		grant.purpose;
 	const description = truncateDescription(rawDescription);
-	const canonical = `${BASE_URL}/grants/${grant.id}`;
-	const isClosed =
-		grant.deadlineType === 'CLOSED' ||
-		(grant.deadline !== null && grant.deadline < new Date());
+	const canonical = `${SITE_URL}/grants/${grant.id}`;
 
 	return {
 		title: `${grant.title} | GrantMatch AI`,
@@ -35,7 +31,7 @@ export function grantMetadata(grant: GrantWithDetails): Metadata {
 			type: 'article',
 			url: canonical,
 		},
-		robots: isClosed ? 'noindex' : 'index, follow',
+		robots: isGrantOpen(grant) ? 'index, follow' : 'noindex',
 	};
 }
 

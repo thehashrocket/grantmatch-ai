@@ -228,11 +228,30 @@ describe('mapFederalFetchOpportunity', () => {
 		expect(patch.awardCeiling).toBe(BigInt(10));
 		expect(patch.awardFloor).toBe(BigInt(8));
 		expect(patch.cfdaList).toEqual(['93.223']);
-		expect(patch.grantor).toBe('Health & Human Services');
 		expect(patch.lastSeenAt).toEqual(fixedNow);
 
 		const openDate = patch.openDate as Date | null | undefined;
 		expect(openDate?.getUTCFullYear()).toBe(2023);
 		expect(openDate?.getUTCMonth()).toBe(9);
+	});
+
+	it("leaves the agency's name alone, even when the details name a person", () => {
+		const response: FederalFetchOpportunityResponse = {
+			...sampleResponse,
+			data: {
+				...sampleResponse.data,
+				synopsis: {
+					...sampleResponse.data?.synopsis,
+					agencyName: 'Jordan Example, Program Specialist',
+				},
+			},
+		};
+
+		const { grantPatch } = mapFederalFetchOpportunity(
+			response,
+			buildGrant({ grantor: 'Rural Utilities Service' }),
+		);
+
+		expect(grantPatch).not.toHaveProperty('grantor');
 	});
 });

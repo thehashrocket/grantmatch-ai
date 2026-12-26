@@ -92,4 +92,22 @@ describe('upsertGrantFromNormalized', () => {
 			deadlineType: $Enums.GrantDeadlineType.ONGOING,
 		});
 	});
+
+	it("puts back an agency's name that was replaced, without rewriting the grant", async () => {
+		const { prisma, savedData } = setup({
+			grantor: 'Jordan Example, Program Specialist',
+			currentAsOf: new Date('2026-12-01T00:00:00Z'),
+			awardCeiling: BigInt(50000),
+		});
+
+		const result = await upsertGrantFromNormalized(prisma, run, incoming);
+
+		expect(result).toEqual({ unchanged: true });
+		expect(savedData()).toMatchObject({ grantor: 'Department of Gardens' });
+		// Prisma skips undefined, so what the feed leaves out stays saved.
+		expect(savedData().currentAsOf).toBeUndefined();
+		expect(savedData()).not.toHaveProperty('awardCeiling');
+		expect(prisma.grant.update).toHaveBeenCalledTimes(1);
+		expect(prisma.grantChange.create).not.toHaveBeenCalled();
+	});
 });

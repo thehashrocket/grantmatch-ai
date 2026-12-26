@@ -48,11 +48,11 @@ export default function Home() {
 						<div className="relative h-full rounded-2xl border border-gray-200 bg-white/90 p-8 dark:border-gray-800 dark:bg-gray-950/90 backdrop-blur">
 							<div className="absolute top-0 right-0 -mt-4 -mr-4 h-16 w-16 bg-blue-500/10 rounded-full blur-2xl group-hover:bg-blue-500/20 transition-all duration-500" />
 							<h3 className="text-xl font-bold text-blue-600 dark:text-blue-400 mb-4">
-								Smart Matching
+								Fit Scores
 							</h3>
 							<p className="text-gray-600 dark:text-gray-300">
-								AI-powered grant recommendations tailored to your
-								organization&apos;s mission and needs.
+								Each open grant gets a score out of 10, based on the focus areas,
+								location, organization type and budget in your profile.
 							</p>
 						</div>
 					</div>
@@ -62,11 +62,11 @@ export default function Home() {
 						<div className="relative h-full rounded-2xl border border-gray-200 bg-white/90 p-8 dark:border-gray-800 dark:bg-gray-950/90 backdrop-blur">
 							<div className="absolute top-0 right-0 -mt-4 -mr-4 h-16 w-16 bg-emerald-500/10 rounded-full blur-2xl group-hover:bg-emerald-500/20 transition-all duration-500" />
 							<h3 className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mb-4">
-								Streamlined Applications
+								Application Tracking
 							</h3>
 							<p className="text-gray-600 dark:text-gray-300">
-								Simplified grant application process with smart form filling and
-								deadline tracking.
+								Search grants by deadline, save the ones you like, add notes, and
+								mark the ones you&apos;ve applied to.
 							</p>
 						</div>
 					</div>
@@ -76,11 +76,11 @@ export default function Home() {
 						<div className="relative h-full rounded-2xl border border-gray-200 bg-white/90 p-8 dark:border-gray-800 dark:bg-gray-950/90 backdrop-blur">
 							<div className="absolute top-0 right-0 -mt-4 -mr-4 h-16 w-16 bg-purple-500/10 rounded-full blur-2xl group-hover:bg-purple-500/20 transition-all duration-500" />
 							<h3 className="text-xl font-bold text-purple-600 dark:text-purple-400 mb-4">
-								Impact Tracking
+								Updated Nightly
 							</h3>
 							<p className="text-gray-600 dark:text-gray-300">
-								Measure and showcase your organization&apos;s impact with
-								powerful analytics tools.
+								Federal grants from Grants.gov and state grants from California,
+								refreshed every night.
 							</p>
 						</div>
 					</div>

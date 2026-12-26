@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@/prisma/generated/client';
 import { $Enums } from '@/prisma/generated/client';
+import { startOfDeadlineDay } from '@/lib/utils/deadline-day';
 import { ensureGrantMatches } from '@/server/grants/match/upsertGrantMatch';
 
 const DEFAULT_BATCH_SIZE = 500;
@@ -32,8 +33,7 @@ export async function backfillGrantMatchesForOrg({
 		data: runningUpdate,
 	});
 
-	const today = new Date();
-	today.setHours(0, 0, 0, 0);
+	const today = startOfDeadlineDay();
 
 	let processed = 0;
 	try {

@@ -1,6 +1,8 @@
 // src/lib/utils/grant-scoring.ts
 // import { type Prisma } from '@prisma/client';
 
+import { calendarDaysUntil } from '@/lib/utils/deadline-day';
+
 interface ScoringFactors {
 	fundingWeight: number;
 	eligibilityWeight: number;
@@ -20,11 +22,7 @@ export const FIT_SCORE_VERSION = 1;
 export function calculateDaysUntilDeadline(
 	deadline: Date | null,
 ): number | null {
-	if (!deadline) return null;
-	const now = new Date();
-	return Math.ceil(
-		(deadline.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
-	);
+	return deadline ? calendarDaysUntil(deadline) : null;
 }
 
 export function calculateGrantUrgencyScore(deadline: Date | null): number {

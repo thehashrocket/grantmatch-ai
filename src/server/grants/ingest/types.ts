@@ -26,6 +26,7 @@ export type NormalizedGrantInput = {
 	eligibleGeographies?: string;
 	openDate?: Date;
 	deadline?: Date;
+	deadlineType?: $Enums.GrantDeadlineType | null;
 	opportunityType?: string;
 	currentAsOf?: Date;
 	portalId?: number | null;

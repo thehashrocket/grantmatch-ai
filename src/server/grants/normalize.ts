@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { parseDateFlexible } from '@/lib/utils';
+import { isPastDeadline } from '@/lib/utils/deadline-day';
 import { $Enums } from '@/prisma/generated/client';
 import { z } from 'zod';
 
@@ -132,7 +133,7 @@ export function computeStatus(
 	const isClosedByText = ['closed', 'inactive', 'expired'].some((marker) =>
 		norm.includes(marker),
 	);
-	const isClosedByDate = !!deadline && deadline.getTime() < now.getTime();
+	const isClosedByDate = isPastDeadline(deadline, now);
 
 	if (isClosedByText || isClosedByDate) {
 		return { status: $Enums.GrantStatus.CLOSED, closedAt: deadline ?? now };

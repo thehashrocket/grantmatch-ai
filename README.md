@@ -16,7 +16,7 @@ GrantMatch AI streamlines the grant discovery process by:
 
 ### User Journey
 
-1. **Landing Page** (`/`) - Marketing site showcasing platform features (Smart Matching, Streamlined Applications, Impact Tracking)
+1. **Landing Page** (`/`) - Marketing site showcasing platform features (Fit Scores, Application Tracking, Updated Nightly)
 2. **Registration** (`/register`) - Account creation with email/password or OAuth (Google)
 3. **Onboarding** (`/(auth)/onboarding`) - Three-step process:
    - **Personal Info** - Name, phone, avatar upload

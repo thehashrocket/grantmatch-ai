@@ -25,22 +25,6 @@ export default function LoginPage() {
 				<div className="relative z-20 flex items-center">
 					<h1 className="text-4xl font-bold tracking-tight">AI GrantMatch</h1>
 				</div>
-
-				<div className="relative z-20 mt-auto">
-					<blockquote className="space-y-6">
-						<p className="text-xl leading-relaxed">
-							&ldquo;AI GrantMatch has revolutionized how we find and apply for
-							grants. It&apos;s an invaluable tool that has helped us secure
-							funding to make a real difference in our community.&rdquo;
-						</p>
-						<footer className="text-sm">
-							<p className="font-semibold">Sofia Davis</p>
-							<p className="opacity-80">
-								Executive Director - Hope Community Foundation
-							</p>
-						</footer>
-					</blockquote>
-				</div>
 			</div>
 
 			<div className="relative p-8 lg:p-12">

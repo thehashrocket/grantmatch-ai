@@ -73,20 +73,19 @@ export default function AboutPage() {
 						</p>
 						<ul className="space-y-3 text-muted-foreground">
 							<li>
-								AI-powered fit scores that surface the best-aligned
-								opportunities for your mission.
+								Fit scores that rank open grants by how well they match your
+								focus areas, location and budget.
 							</li>
 							<li>
-								Fresh federal, state, and local data so you never miss a
-								deadline.
+								Federal and California grants, updated nightly, that you can
+								search by deadline.
 							</li>
 							<li>
 								Clear explanations and links that make it easy to share and act
 								quickly.
 							</li>
 							<li>
-								A focus on accessibility and collaboration—because winning
-								grants is a team sport.
+								Notes, tags and an Applied status for every grant you save.
 							</li>
 						</ul>
 					</div>

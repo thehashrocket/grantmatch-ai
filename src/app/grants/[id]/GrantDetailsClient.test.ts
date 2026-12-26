@@ -46,6 +46,7 @@ const grant = {
 	id: 'grant-1',
 	title: 'Community Garden Fund',
 	source: 'FEDERAL',
+	sourceRecordId: '361474',
 	detailsStatus: 'AVAILABLE',
 	// HTML, as Grants.gov sends it: this used to throw while rendering on the
 	// server because DOMPurify needs a DOM.
@@ -79,6 +80,7 @@ describe('GrantDetailsClient', () => {
 
 		expect(html).toContain('Community Garden Fund');
 		expect(html).toContain('Grow food locally.');
+		expect(html).toContain('grants.gov/search-results-detail/361474');
 		expect(html).toContain('href="/register"');
 		expect(html).toContain('href="/login"');
 		expect(html).not.toContain('bookmark-button');

@@ -9,6 +9,7 @@ import { EligibilityRequirementsCard } from '@/components/grants/EligibilityRequ
 import { AdditionalFundingDetailsCard } from '@/components/grants/AdditionalFundingDetailsCard';
 import { GrantBasicInfoCard } from '@/components/grants/GrantBasicInfoCard';
 import { FundingSummaryCard } from '@/components/grants/FundingSummaryCard';
+import { GrantListingLink } from '@/components/grants/GrantListingLink';
 import type { Prisma } from '@/prisma/generated/client';
 import type { GrantMatch } from '@/lib/types/grant';
 import { BookmarkButton } from '@/components/grants/BookmarkButton';
@@ -151,7 +152,8 @@ export default function GrantDetailsClient({
 							status={grant.detailsStatus as GrantMatch['detailsStatus']}
 						/>
 					</div>
-					<div className="flex flex-wrap gap-3">
+					<div className="flex flex-wrap items-start gap-3">
+						<GrantListingLink grant={grant} />
 						{isSignedOut ? (
 							<Button asChild size="sm">
 								<Link href="/register">Sign up free to save</Link>

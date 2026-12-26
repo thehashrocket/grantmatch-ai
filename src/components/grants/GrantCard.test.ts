@@ -23,6 +23,13 @@ const renderCard = (overrides: Partial<GrantMatch>) =>
 		createElement(GrantCard, { grant: { ...grant, ...overrides } }),
 	);
 
+describe('View Original', () => {
+	it('links to the listing, and is left out without an address', () => {
+		expect(renderCard({})).toContain('View Original');
+		expect(renderCard({ url: '' })).not.toContain('View Original');
+	});
+});
+
 describe('deadlines in a US time zone', () => {
 	beforeEach(() => {
 		vi.stubEnv('TZ', 'America/Los_Angeles');

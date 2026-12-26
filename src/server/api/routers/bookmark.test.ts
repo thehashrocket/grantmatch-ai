@@ -27,6 +27,7 @@ type TestGrant = {
 	status: $Enums.GrantStatus;
 	title: string;
 	url: string;
+	sourceRecordId?: string;
 	deadline: Date | null;
 	deadlineType: $Enums.GrantDeadlineType | null;
 	source: $Enums.GrantSource;
@@ -556,6 +557,23 @@ describe('bookmarkRouter', () => {
 		const { items } = await caller.list({});
 
 		expect(items[0]?.grant.deadlineType).toBe('ONGOING');
+	});
+
+	it('links federal grants by Grants.gov ID, whatever address is saved', async () => {
+		addGrant('federal');
+		Object.assign(state.grants[0], {
+			source: $Enums.GrantSource.FEDERAL,
+			sourceRecordId: '361474',
+			url: 'https://www.grants.gov/search-results-detail/RUS-26-01-DLT',
+		});
+		const caller = createCaller();
+		await caller.toggle({ grantId: 'federal' });
+
+		const { items } = await caller.list({});
+
+		expect(items[0]?.grant.url).toBe(
+			'https://www.grants.gov/search-results-detail/361474',
+		);
 	});
 
 	it('filters bookmarks by note presence', async () => {

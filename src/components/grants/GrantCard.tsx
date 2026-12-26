@@ -242,15 +242,17 @@ export function GrantCard({
 						<div className="flex flex-col items-end gap-3 text-right min-w-[180px]">
 							<div className="flex flex-col items-end gap-2">
 								{actionSlot}
-								<a
-									href={grant.url}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-								>
-									<ExternalLink className="h-3 w-3" />
-									<span>View Original</span>
-								</a>
+								{grant.url ? (
+									<a
+										href={grant.url}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+									>
+										<ExternalLink className="h-3 w-3" />
+										<span>View Original</span>
+									</a>
+								) : null}
 							</div>
 							<FundingAmount
 								estimatedTotalFunding={grant.estimatedTotalFunding}

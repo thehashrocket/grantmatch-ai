@@ -14,6 +14,7 @@ import { $Enums, Prisma } from '@/prisma/generated/client';
 import type { PrismaClient } from '@/prisma/generated/client';
 import { ensureGrantMatches } from '@/server/grants/match/upsertGrantMatch';
 import { parseSubscoresJson } from '@/lib/utils/match-explanation';
+import { getListingUrl } from '@/lib/utils/listing-url';
 
 const BOOKMARK_LIMIT = 100;
 
@@ -33,6 +34,7 @@ const bookmarkGrantSelect = {
 	id: true,
 	title: true,
 	url: true,
+	sourceRecordId: true,
 	deadline: true,
 	deadlineType: true,
 	fitScore: true,
@@ -127,7 +129,7 @@ const mapGrantToMatch = (
 	return {
 		id: grant.id,
 		title: grant.title,
-		url: grant.url,
+		url: getListingUrl(grant)?.href ?? '',
 		internalUrl: `/grants/${grant.id}`,
 		fitScore,
 		explanation,

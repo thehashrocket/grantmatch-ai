@@ -18,7 +18,9 @@ import type { BookmarkStatus } from '@/lib/types/bookmark';
 import { BookmarkMetaEditor } from '@/components/grants/BookmarkMetaEditor';
 import { useEffect } from 'react';
 import { getFitScoreCategory, getFitScoreColor } from '@/lib/types/grant';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { resolveBackTarget } from '@/lib/utils/return-to';
 
@@ -37,9 +39,16 @@ export default function GrantDetailsClient({
 }: GrantDetailsClientProps) {
 	const router = useRouter();
 	const searchParams = useSearchParams();
+	// The page is public. Bookmarks need an account and fit scores need an
+	// organization, so neither is requested until the visitor has one.
+	const { data: session, status: sessionStatus } = useSession();
+	const isSignedOut = sessionStatus === 'unauthenticated';
+	const isSignedIn = sessionStatus === 'authenticated';
+	const hasOrganization = isSignedIn && Boolean(session?.user?.organizationId);
 	const grant = initialGrant;
 	const statusMapInput = { grantIds: [grantId] };
 	const { data: statusMap } = trpc.bookmark.statusMap.useQuery(statusMapInput, {
+		enabled: isSignedIn,
 		retry: false,
 	});
 
@@ -70,7 +79,7 @@ export default function GrantDetailsClient({
 	} = trpc.match.scoreMap.useQuery(
 		{ grantIds: [grantId] },
 		{
-			enabled: Boolean(grantId),
+			enabled: hasOrganization && Boolean(grantId),
 			retry: false,
 		},
 	);
@@ -91,20 +100,28 @@ export default function GrantDetailsClient({
 				return next.toString();
 			})()
 		: '';
-	const fallbackBase = '/bookmarks';
+	const fallbackBase = isSignedIn ? '/bookmarks' : '/grants';
 	const backTarget = returnToParam
-		? resolveBackTarget(returnToParam)
+		? resolveBackTarget(returnToParam, fallbackBase)
 		: searchParamsWithoutReturnTo
 			? `${fallbackBase}?${searchParamsWithoutReturnTo}`
 			: fallbackBase;
 
 	useEffect(() => {
+		if (!hasOrganization) return;
 		if (scoreError) return;
 		if (isScoreLoading) return;
 		if (scoreEntry) return;
 		if (ensureMatches.isPending) return;
 		ensureMatches.mutate({ grantIds: [grantId] });
-	}, [ensureMatches, grantId, isScoreLoading, scoreEntry, scoreError]);
+	}, [
+		ensureMatches,
+		grantId,
+		hasOrganization,
+		isScoreLoading,
+		scoreEntry,
+		scoreError,
+	]);
 
 	return (
 		<div className="space-y-6">
@@ -134,12 +151,19 @@ export default function GrantDetailsClient({
 						/>
 					</div>
 					<div className="flex flex-wrap gap-3">
-						<BookmarkButton
-							grantId={grantId}
-							statusMapInput={statusMapInput}
-							isBookmarked={isBookmarked}
-							status={bookmarkStatus}
-						/>
+						{isSignedOut ? (
+							<Button asChild size="sm">
+								<Link href="/register">Sign up free to save</Link>
+							</Button>
+						) : null}
+						{isSignedIn ? (
+							<BookmarkButton
+								grantId={grantId}
+								statusMapInput={statusMapInput}
+								isBookmarked={isBookmarked}
+								status={bookmarkStatus}
+							/>
+						) : null}
 						{isBookmarked ? (
 							<BookmarkStatusSelect
 								grantId={grantId}
@@ -149,19 +173,38 @@ export default function GrantDetailsClient({
 						) : null}
 					</div>
 				</div>
-				<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-					<span>Fit score:</span>
-					<span
-						className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-semibold ${fitScoreClass}`}
-					>
-						{fitScore !== null ? `${fitScore.toFixed(1)}/10` : '—'}
-					</span>
-					{scoreEntry?.explanation && (
-						<span className="text-xs text-muted-foreground">
-							{scoreEntry.explanation}
+				{hasOrganization ? (
+					<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+						<span>Fit score:</span>
+						<span
+							className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-semibold ${fitScoreClass}`}
+						>
+							{fitScore !== null ? `${fitScore.toFixed(1)}/10` : '—'}
 						</span>
-					)}
-				</div>
+						{scoreEntry?.explanation && (
+							<span className="text-xs text-muted-foreground">
+								{scoreEntry.explanation}
+							</span>
+						)}
+					</div>
+				) : null}
+				{isSignedIn && !hasOrganization ? (
+					<p className="text-sm text-muted-foreground">
+						<Link href="/onboarding" className="underline underline-offset-4">
+							Finish setting up your organization
+						</Link>{' '}
+						to see how well this grant fits.
+					</p>
+				) : null}
+				{isSignedOut ? (
+					<p className="text-sm text-muted-foreground">
+						Have an account?{' '}
+						<Link href="/login" className="underline underline-offset-4">
+							Log in
+						</Link>{' '}
+						to see how well this grant fits your organization.
+					</p>
+				) : null}
 				{grant.detailsStatus === 'FETCHING' && (
 					<p className="text-sm text-muted-foreground">
 						Fetching details in the background…

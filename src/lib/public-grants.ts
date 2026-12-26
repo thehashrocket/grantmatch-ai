@@ -1,12 +1,8 @@
 import { db } from '@/lib/db';
+import { openGrantsWhere } from '@/lib/utils/open-grants';
 import type { GrantSource } from '@/prisma/generated/client';
 
 const PAGE_SIZE = 24;
-
-const openGrantsWhere = {
-	deadlineType: { not: 'CLOSED' as const },
-	status: { not: 'CLOSED' as const },
-} as const;
 
 export async function getPublicGrants({
 	source,
@@ -18,7 +14,7 @@ export async function getPublicGrants({
 	limit?: number;
 }) {
 	const where = {
-		...openGrantsWhere,
+		...openGrantsWhere(),
 		...(source ? { source } : {}),
 	};
 
@@ -58,7 +54,7 @@ export async function getGrantById(id: string) {
 
 export async function getIndexableGrantIds() {
 	return db.grant.findMany({
-		where: openGrantsWhere,
+		where: openGrantsWhere(),
 		select: { id: true, updatedAt: true },
 		orderBy: { updatedAt: 'desc' },
 		take: 50_000, // Google Sitemaps cap at 50,000 URLs per file
@@ -68,7 +64,7 @@ export async function getIndexableGrantIds() {
 export async function getGrantSources(): Promise<GrantSource[]> {
 	const results = await db.grant.groupBy({
 		by: ['source'],
-		where: openGrantsWhere,
+		where: openGrantsWhere(),
 	});
 	return results.map((r) => r.source);
 }

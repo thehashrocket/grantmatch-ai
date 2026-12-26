@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { GrantSource } from '@/prisma/generated/client';
 import { getPublicGrants } from '@/lib/public-grants';
+import { SITE_URL } from '@/lib/seo/site-url';
 import { getFundingAmountInfo } from '@/lib/utils/funding-amount';
 import { formatDeadline } from '@/lib/utils/format-deadline';
 
@@ -26,7 +27,7 @@ const SOURCE_DESCRIPTIONS: Record<SourceSlug, string> = {
 	federal:
 		'Federal grants from U.S. government agencies including HHS, DOJ, EPA, NEA, and more.',
 	california:
-		'State grants from California agencies and foundations for nonprofits serving California communities.',
+		'State grants from California agencies for nonprofits serving California communities.',
 	ohio: 'State grants from Ohio agencies and foundations for nonprofits serving Ohio communities.',
 	other: 'Additional grants from foundations and funding sources beyond federal and state programs.',
 };
@@ -44,11 +45,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 	const slug = source as SourceSlug;
 	if (!SLUG_TO_SOURCE[slug]) return { title: 'Not Found | GrantMatch AI' };
 	const label = SOURCE_LABELS[slug];
-	const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://aigrantmatch.com';
 	return {
 		title: `${label} Grants for Nonprofits | GrantMatch AI`,
 		description: SOURCE_DESCRIPTIONS[slug],
-		alternates: { canonical: `${baseUrl}/grants/source/${slug}` },
+		alternates: { canonical: `${SITE_URL}/grants/source/${slug}` },
 		openGraph: {
 			title: `${label} Grants for Nonprofits | GrantMatch AI`,
 			description: SOURCE_DESCRIPTIONS[slug],
@@ -149,7 +149,8 @@ export default async function SourceFacetPage({ params }: Props) {
 					>
 						Sign up free
 					</Link>{' '}
-					to search all opportunities with AI-powered matching.
+					to search and filter all of them and see fit scores for your
+					organization.
 				</p>
 			)}
 		</div>

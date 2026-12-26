@@ -58,6 +58,13 @@ const sanitizeHtml = (value: string) => {
 	});
 };
 
+const stripTags = (value: string) =>
+	value
+		.replace(/<[^>]*>/g, ' ')
+		.replace(/&nbsp;/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+
 const renderRichText = (value: string) => {
 	if (looksLikeHtml(value)) {
 		return (
@@ -76,11 +83,16 @@ const renderRichText = (value: string) => {
 export default function GrantDetailedDescription({
 	description,
 }: GrantDetailedDescriptionProps) {
+	const [isMounted, setIsMounted] = useState(false);
 	const [isJson, setIsJson] = useState(false);
 	const [parsedData, setParsedData] = useState<ParsedData>(null);
 	const [dataType, setDataType] = useState<'object' | 'array' | 'plain'>(
 		'plain',
 	);
+
+	useEffect(() => {
+		setIsMounted(true);
+	}, []);
 
 	useEffect(() => {
 		if (!description) {
@@ -351,6 +363,17 @@ export default function GrantDetailedDescription({
 		} else if (dataType === 'object' && !Array.isArray(parsedData)) {
 			return renderObjectFormat(parsedData as GrantJsonData);
 		}
+	}
+
+	// DOMPurify has no `sanitize` without a DOM, so rendering HTML on the server
+	// throws and the page returns a 500. Send the text first and the formatted
+	// version once mounted. The JSON layouts above only ever render after mount.
+	if (!isMounted && looksLikeHtml(description)) {
+		return (
+			<p className="text-sm text-muted-foreground leading-relaxed">
+				{stripTags(description)}
+			</p>
+		);
 	}
 
 	// Fallback for plain text

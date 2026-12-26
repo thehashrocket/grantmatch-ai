@@ -22,4 +22,20 @@ describe('return-to helpers', () => {
 		);
 		expect(resolveBackTarget(null)).toBe('/bookmarks');
 	});
+
+	it('uses the given fallback when there is no returnTo', () => {
+		expect(resolveBackTarget(null, '/grants')).toBe('/grants');
+	});
+
+	it.each([
+		'https://evil.example/phish',
+		'//evil.example',
+		'/\\evil.example',
+		'/\t/evil.example',
+		'javascript:alert(1)',
+	])('ignores a returnTo that leaves the site: %j', (target) => {
+		expect(resolveBackTarget(encodeURIComponent(target), '/grants')).toBe(
+			'/grants',
+		);
+	});
 });

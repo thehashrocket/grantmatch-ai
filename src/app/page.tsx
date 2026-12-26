@@ -1,9 +1,11 @@
-'use client';
+import Link from 'next/link';
+import { getServerSession } from 'next-auth';
+import { Button } from '@/components/ui/button';
+import { authOptions } from '@/lib/auth';
 
-import { trpc } from '@/lib/trpc/client';
-
-export default function Home() {
-	const hello = trpc.hello.useQuery({ name: 'GrantMatchAI User' });
+export default async function Home() {
+	const session = await getServerSession(authOptions);
+	const isSignedIn = Boolean(session?.user);
 
 	return (
 		<main className="flex min-h-screen flex-col items-center justify-start relative overflow-hidden">
@@ -36,6 +38,27 @@ export default function Home() {
 							Find and secure the funding you need to make a lasting impact in
 							your community
 						</p>
+						{isSignedIn ? (
+							<div className="flex justify-center pt-2">
+								<Button asChild size="lg">
+									<Link href="/dashboard">Go to your dashboard</Link>
+								</Button>
+							</div>
+						) : (
+							<div className="flex flex-col items-center justify-center gap-3 pt-2 sm:flex-row">
+								<Button asChild size="lg" className="w-full sm:w-auto">
+									<Link href="/register">Sign up free</Link>
+								</Button>
+								<Button
+									asChild
+									size="lg"
+									variant="outline"
+									className="w-full sm:w-auto"
+								>
+									<Link href="/login">Log in</Link>
+								</Button>
+							</div>
+						)}
 					</div>
 				</div>
 
@@ -86,17 +109,21 @@ export default function Home() {
 					</div>
 				</div>
 
-				{/* Welcome Message */}
-				<div className="text-center relative">
-					<div className="absolute inset-0 bg-gradient-to-r from-transparent via-gray-100 to-transparent dark:via-gray-900 -z-10" />
-					{hello.isLoading ? (
-						<div className="animate-pulse bg-gray-200 dark:bg-gray-800 rounded-lg h-12 w-64 mx-auto" />
-					) : (
-						<p className="text-xl bg-gradient-to-r from-blue-600 via-emerald-500 to-purple-500 bg-clip-text text-transparent font-medium py-4">
-							{hello.data?.greeting}
+				{/* Closing call to action, for visitors without an account */}
+				{!isSignedIn && (
+					<div className="text-center space-y-4">
+						<h2 className="text-2xl md:text-3xl font-bold">
+							Ready to find your next grant?
+						</h2>
+						<p className="text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
+							Create an account and tell us about your organization to see
+							grants ranked by how well they fit.
 						</p>
-					)}
-				</div>
+						<Button asChild size="lg">
+							<Link href="/register">Create your account</Link>
+						</Button>
+					</div>
+				)}
 			</div>
 		</main>
 	);

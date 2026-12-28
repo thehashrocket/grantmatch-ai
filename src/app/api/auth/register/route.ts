@@ -3,6 +3,7 @@ import { hash } from 'bcryptjs';
 import * as z from 'zod';
 import { db } from '@/lib/db';
 import { sendVerificationEmail } from '@/lib/mail';
+import { VERIFICATION_LINK_TTL_MS } from '@/lib/verification-link';
 
 const registerSchema = z.object({
 	firstName: z.string().min(2, 'First name must be at least 2 characters'),
@@ -59,7 +60,7 @@ export async function POST(req: Request) {
 			data: {
 				identifier: body.email,
 				token: crypto.randomUUID(),
-				expires: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+				expires: new Date(Date.now() + VERIFICATION_LINK_TTL_MS),
 			},
 		});
 

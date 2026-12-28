@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import GoogleProvider from 'next-auth/providers/google';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { compare } from 'bcryptjs';
+import { EMAIL_NOT_VERIFIED } from '@/lib/auth-errors';
 import type { Prisma } from '@/prisma/generated/client';
 
 type UserWithRole = Prisma.UserGetPayload<{
@@ -77,14 +78,15 @@ export const authOptions: NextAuthOptions = {
 					throw new Error('Invalid credentials');
 				}
 
-				if (!user.emailVerified) {
-					throw new Error('Please verify your email before signing in');
-				}
-
 				const isValid = await compare(credentials.password, user.password);
 
 				if (!isValid) {
 					throw new Error('Invalid credentials');
+				}
+
+				// After the password check, so only the account's owner learns this.
+				if (!user.emailVerified) {
+					throw new Error(EMAIL_NOT_VERIFIED);
 				}
 
 				return {

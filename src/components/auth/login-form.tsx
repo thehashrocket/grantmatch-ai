@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { signIn } from 'next-auth/react';
 import * as z from 'zod';
+import { UnverifiedEmailNotice } from '@/components/auth/new-verification-link';
 import { Button } from '@/components/ui/button';
 import {
 	Form,
@@ -16,6 +17,7 @@ import {
 	FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { EMAIL_NOT_VERIFIED } from '@/lib/auth-errors';
 import { toast } from 'sonner';
 
 const loginSchema = z.object({
@@ -28,6 +30,9 @@ type LoginValues = z.infer<typeof loginSchema>;
 export function LoginForm() {
 	const router = useRouter();
 	const [isPending, startTransition] = React.useTransition();
+	const [unverifiedEmail, setUnverifiedEmail] = React.useState<string | null>(
+		null,
+	);
 
 	const form = useForm<LoginValues>({
 		resolver: zodResolver(loginSchema),
@@ -38,6 +43,7 @@ export function LoginForm() {
 	});
 
 	async function onSubmit(data: LoginValues) {
+		setUnverifiedEmail(null);
 		startTransition(async () => {
 			try {
 				const result = await signIn('credentials', {
@@ -45,6 +51,11 @@ export function LoginForm() {
 					password: data.password,
 					redirect: false,
 				});
+
+				if (result?.error === EMAIL_NOT_VERIFIED) {
+					setUnverifiedEmail(data.email);
+					return;
+				}
 
 				if (result?.error) {
 					toast.error('Invalid email or password');
@@ -103,6 +114,7 @@ export function LoginForm() {
 				<Button type="submit" className="w-full" disabled={isPending}>
 					{isPending ? 'Signing in...' : 'Sign in'}
 				</Button>
+				{unverifiedEmail && <UnverifiedEmailNotice email={unverifiedEmail} />}
 			</form>
 		</Form>
 	);

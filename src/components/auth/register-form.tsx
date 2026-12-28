@@ -90,6 +90,17 @@ export function RegisterForm() {
 
 				const result = await response.json();
 
+				if (response.status === 409) {
+					toast.error(result.message, {
+						description: 'Never got the verification email?',
+						action: {
+							label: 'Send a new link',
+							onClick: () => router.push('/verify-email'),
+						},
+					});
+					return;
+				}
+
 				if (!response.ok) {
 					toast.error(result.message || 'Registration failed');
 					return;

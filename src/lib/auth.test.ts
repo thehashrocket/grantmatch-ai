@@ -24,7 +24,8 @@ const signIn = (password: string) => {
 	const credentials = authOptions.providers.find(
 		(provider) => provider.type === 'credentials',
 	);
-	const { authorize } = credentials?.options as { authorize: Authorize };
+	if (!credentials) throw new Error('No password provider is configured');
+	const { authorize } = credentials.options as { authorize: Authorize };
 	return authorize({ email: 'ada@example.com', password });
 };
 

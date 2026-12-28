@@ -77,7 +77,13 @@ export async function POST(req: Request) {
 				}),
 				db.user.delete({ where: { id: user.id } }),
 			]);
-			throw emailError;
+			return NextResponse.json(
+				{
+					message:
+						"We couldn't send your verification email, so your account wasn't created. Please try again in a few minutes.",
+				},
+				{ status: 502 },
+			);
 		}
 
 		return NextResponse.json(

@@ -6,20 +6,22 @@ if (!process.env.RESEND_API_KEY) {
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
+/**
+ * Sends the link that activates an account. Throws when the email could not be
+ * sent, so callers can undo whatever depends on it.
+ *
+ * The link is a credential, so neither it nor the recipient is logged.
+ */
 export async function sendVerificationEmail(email: string, token: string) {
 	const verificationUrl = `${process.env.NEXT_PUBLIC_APP_URL}/verify-email?token=${token}`;
 
-	console.log('Attempting to send verification email to:', email);
-	console.log('Using verification URL:', verificationUrl);
-
-	try {
-		const data = await resend.emails.send({
-			from:
-				process.env.RESEND_FROM_EMAIL ||
-				'AI GrantMatch <noreply@aigrantmatch.com>',
-			to: email,
-			subject: 'Verify your AI GrantMatch account',
-			html: `
+	const { data, error } = await resend.emails.send({
+		from:
+			process.env.RESEND_FROM_EMAIL ||
+			'AI GrantMatch <noreply@aigrantmatch.com>',
+		to: email,
+		subject: 'Verify your AI GrantMatch account',
+		html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h1 style="color: #0066cc;">Welcome to AI GrantMatch!</h1>
           <p>Thank you for signing up. Please verify your email address to get started.</p>
@@ -40,14 +42,15 @@ export async function sendVerificationEmail(email: string, token: string) {
           </p>
         </div>
       `,
-		});
-		console.log('Email sent successfully:', data);
-	} catch (error) {
-		console.error('Error sending verification email:', error);
-		if (error instanceof Error) {
-			console.error('Error details:', error.message);
-			console.error('Error stack:', error.stack);
-		}
-		throw new Error('Failed to send verification email');
+	});
+
+	// Resend reports API failures (quota, sender domain, bad key, outage) in
+	// `error` and resolves normally. It does not throw for them.
+	if (error) {
+		throw new Error(
+			`Failed to send verification email: ${error.name}: ${error.message}`,
+		);
 	}
+
+	console.log('Verification email accepted by Resend:', data.id);
 }

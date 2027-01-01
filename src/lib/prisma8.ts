@@ -1,3 +1,4 @@
+import { SqlQueryError } from '@prisma/orm-family-sql/errors';
 import postgres from '@prisma/orm-postgres/runtime';
 import { contractFromJson } from '@prisma/orm-postgres/static';
 import { prismaPool } from '@/lib/prisma';
@@ -30,4 +31,9 @@ function isMissingSignature(entry: unknown) {
 		'code' in entry &&
 		entry.code === 'CONTRACT.SIGNATURE_MISSING'
 	);
+}
+
+/** True when a write would repeat a unique value: Prisma 7's P2002. */
+export function isUniqueViolation(error: unknown) {
+	return SqlQueryError.is(error) && error.sqlState === '23505';
 }

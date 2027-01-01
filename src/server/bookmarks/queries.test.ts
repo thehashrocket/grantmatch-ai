@@ -63,16 +63,19 @@ describe('bookmarkListQuery', () => {
 		expect(params).toEqual(['user-1', 'APPLIED', 'OPEN', 'UNKNOWN']);
 	});
 
-	it.each<[BookmarkSort, RegExp]>([
-		['BOOKMARKED_AT_DESC', /"createdAt" DESC, [^,]*"id" DESC/],
-		['FIT_DESC', /"createdAt" DESC, [^,]*"id" DESC/],
-		['DEADLINE_ASC', /"deadline".* ASC, [^,]*"id" DESC/],
-		['DEADLINE_DESC', /"deadline".* DESC, [^,]*"id" DESC/],
-		['TITLE_ASC', /"title".* ASC, [^,]*"id" DESC/],
-		['AMOUNT_DESC', /"estimatedTotalFunding".* DESC, [^,]*"id" DESC/],
-	])('sorts by %s, newest id first on a tie', (sort, order) => {
+	it.each<[BookmarkSort, RegExp | null]>([
+		['BOOKMARKED_AT_DESC', null],
+		['FIT_DESC', null],
+		['DEADLINE_ASC', /"deadline".* ASC/],
+		['DEADLINE_DESC', /"deadline".* DESC/],
+		['TITLE_ASC', /"title".* ASC/],
+		['AMOUNT_DESC', /"estimatedTotalFunding".* DESC/],
+	])('sorts by %s, newest bookmark first on a tie', (sort, order) => {
 		const { sql } = listSql({}, sort);
-		expect(sql.slice(sql.lastIndexOf('ORDER BY'))).toMatch(order);
+		const orderBy = sql.slice(sql.lastIndexOf('ORDER BY'));
+		const tie = orderBy.search(/"createdAt" DESC, [^,]*"id" DESC/);
+		expect(tie).toBeGreaterThan(0);
+		if (order) expect(orderBy.slice(0, tie)).toMatch(order);
 	});
 });
 

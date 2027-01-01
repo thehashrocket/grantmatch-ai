@@ -1,3 +1,4 @@
+import { SqlQueryError } from '@prisma/orm-family-sql/errors';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { $Enums, type PrismaClient } from '@/prisma/generated/client';
 import type { BookmarkListFilters } from '@/server/bookmarks/queries';
@@ -46,135 +47,16 @@ type TestGrant = {
 	detailsFetchedAt: Date | null;
 };
 
-const createPrismaMock = (store: {
-	bookmarks: TestBookmark[];
-	grants: TestGrant[];
-}) => ({
-	grantBookmark: {
-		findFirst: ({ where }: { where: { id?: string; userId?: string } }) =>
-			store.bookmarks.find((bookmark) => {
-				if (where.id && bookmark.id !== where.id) return false;
-				if (where.userId && bookmark.userId !== where.userId) return false;
-				return true;
-			}) ?? null,
-		findUnique: ({
-			where,
-		}: {
-			where: { userId_grantId: { userId: string; grantId: string } };
-		}) =>
-			store.bookmarks.find(
-				(b) =>
-					b.userId === where.userId_grantId.userId &&
-					b.grantId === where.userId_grantId.grantId,
-			) ?? null,
-		count: ({ where }: { where: { userId: string } }) =>
-			store.bookmarks.filter((bookmark) => bookmark.userId === where.userId)
-				.length,
-		create: ({ data }: { data: Partial<TestBookmark> }) => {
-			const bookmark: TestBookmark = {
-				id: `bm-${store.bookmarks.length + 1}`,
-				userId: data.userId as string,
-				grantId: data.grantId as string,
-				status:
-					(data.status as $Enums.BookmarkStatus) ??
-					$Enums.BookmarkStatus.INTERESTED,
-				note: (data.note as string | null | undefined) ?? null,
-				tags: (data.tags as string[] | undefined) ?? [],
-				createdAt: new Date(),
-				updatedAt: new Date(),
-			};
-			store.bookmarks.push(bookmark);
-			return bookmark;
-		},
-		delete: ({ where }: { where: { id: string } }) => {
-			const index = store.bookmarks.findIndex(
-				(bookmark) => bookmark.id === where.id,
-			);
-			const [deleted] = index >= 0 ? store.bookmarks.splice(index, 1) : [null];
-			return deleted;
-		},
-		update: ({
-			where,
-			data,
-		}: {
-			where: { id: string };
-			data: Partial<TestBookmark>;
-		}) => {
-			const bookmark = store.bookmarks.find((b) => b.id === where.id);
-			if (!bookmark) throw new Error('Bookmark not found');
-			Object.assign(bookmark, data, { updatedAt: new Date() });
-			return bookmark;
-		},
-		findMany: ({
-			where,
-		}: {
-			where: { userId: string; id: { in: string[] } };
-		}) =>
-			store.bookmarks.filter(
-				(bookmark) =>
-					bookmark.userId === where.userId && where.id.in.includes(bookmark.id),
-			),
-		updateMany: ({
-			where,
-			data,
-		}: {
-			where: { userId?: string; id?: { in?: string[] } };
-			data: Partial<TestBookmark>;
-		}) => {
-			let count = 0;
-			for (const bookmark of store.bookmarks) {
-				if (where.userId && bookmark.userId !== where.userId) continue;
-				if (where.id?.in && !where.id.in.includes(bookmark.id)) continue;
-				Object.assign(bookmark, data, { updatedAt: new Date() });
-				count += 1;
-			}
-			return { count };
-		},
-		deleteMany: ({
-			where,
-		}: {
-			where: {
-				userId?: string;
-				grant?: { status?: { in?: string[] } };
-				id?: { in?: string[] };
-			};
-		}) => {
-			const before = store.bookmarks.length;
-			store.bookmarks = store.bookmarks.filter((bookmark) => {
-				const matchesUser = !where.userId || bookmark.userId === where.userId;
-				const matchesId = !where.id?.in || where.id.in.includes(bookmark.id);
-				let matchesGrantStatus = true;
-				if (where.grant?.status) {
-					const grant = store.grants.find((g) => g.id === bookmark.grantId);
-					const statuses = Array.isArray(
-						(where.grant.status as { in?: string[] }).in,
-					)
-						? ((where.grant.status as { in?: string[] }).in as string[])
-						: [where.grant.status as string];
-					matchesGrantStatus = Boolean(
-						grant && statuses.includes(grant.status),
-					);
-				}
-				return !(matchesUser && matchesId && matchesGrantStatus);
-			});
-			return { count: before - store.bookmarks.length };
-		},
-	},
-	grant: {
-		findUnique: ({ where }: { where: { id: string } }) =>
-			store.grants.find((grant) => grant.id === where.id) ?? null,
-	},
-});
-
 const state = vi.hoisted(() => ({
 	bookmarks: [] as TestBookmark[],
 	grants: [] as TestGrant[],
 	listFilters: null as BookmarkListFilters | null,
+	createError: null as Error | null,
+	removedMeanwhile: false,
 }));
 
-// Reads go through Prisma 8. The SQL has its own tests in
-// src/server/bookmarks/queries.test.ts; here they answer from the same store
-// that the Prisma 7 writes below change.
+// The SQL has its own tests in src/server/bookmarks. Here the queries and
+// changes work on a store in memory.
 vi.mock('@/server/bookmarks/queries', () => {
 	const ofUser = (userId: string) =>
 		state.bookmarks.filter((bookmark) => bookmark.userId === userId);
@@ -195,6 +77,9 @@ vi.mock('@/server/bookmarks/queries', () => {
 		bookmarkStatusesQuery: (userId: string, grantIds: string[]) =>
 			query(ofUser(userId).filter((b) => grantIds.includes(b.grantId))),
 		bookmarkTagsQuery: (userId: string) => query(ofUser(userId)),
+		bookmarksByIdQuery: (userId: string, ids: string[]) =>
+			query(ofUser(userId).filter((b) => ids.includes(b.id))),
+		toTagList: (tags: string[] | null) => tags ?? [],
 		countClosedBookmarks: async (userId: string) =>
 			ofUser(userId).filter(
 				(b) => grantOf(b)?.status === $Enums.GrantStatus.CLOSED,
@@ -203,12 +88,81 @@ vi.mock('@/server/bookmarks/queries', () => {
 	};
 });
 
-const prismaMock = createPrismaMock(state);
+vi.mock('@/server/bookmarks/mutations', () => {
+	const ofUser = (userId: string) =>
+		state.bookmarks.filter((bookmark) => bookmark.userId === userId);
+	const remove = (bookmarks: TestBookmark[]) => {
+		for (const bookmark of bookmarks) {
+			state.bookmarks.splice(state.bookmarks.indexOf(bookmark), 1);
+		}
+		return bookmarks.length;
+	};
+
+	return {
+		findBookmark: async (
+			userId: string,
+			by: { id?: string; grantId?: string },
+		) =>
+			ofUser(userId).find((b) =>
+				by.id ? b.id === by.id : b.grantId === by.grantId,
+			) ?? null,
+		countBookmarks: async (userId: string) => ofUser(userId).length,
+		createBookmark: async (
+			userId: string,
+			data: Pick<TestBookmark, 'grantId' | 'status'> & Partial<TestBookmark>,
+		) => {
+			if (state.createError) throw state.createError;
+			const bookmark: TestBookmark = {
+				id: `bm-${state.bookmarks.length + 1}`,
+				userId,
+				note: null,
+				tags: [],
+				createdAt: new Date(),
+				updatedAt: new Date(),
+				...data,
+			};
+			state.bookmarks.push(bookmark);
+			return bookmark;
+		},
+		updateBookmark: async (
+			userId: string,
+			id: string,
+			changes: Partial<TestBookmark>,
+		) => {
+			const bookmark = ofUser(userId).find((b) => b.id === id);
+			if (!bookmark || state.removedMeanwhile) return null;
+			return Object.assign(bookmark, changes, { updatedAt: new Date() });
+		},
+		setBookmarksStatus: async (
+			userId: string,
+			ids: string[],
+			status: $Enums.BookmarkStatus,
+		) => {
+			for (const bookmark of ofUser(userId)) {
+				if (ids.includes(bookmark.id)) bookmark.status = status;
+			}
+		},
+		deleteBookmarks: async (userId: string, ids: string[]) =>
+			remove(ofUser(userId).filter((b) => ids.includes(b.id))),
+		deleteClosedBookmarks: async (userId: string) =>
+			remove(
+				ofUser(userId).filter((b) =>
+					state.grants.some(
+						(grant) =>
+							grant.id === b.grantId &&
+							grant.status === $Enums.GrantStatus.CLOSED,
+					),
+				),
+			),
+	};
+});
 
 const resetState = () => {
 	state.bookmarks.length = 0;
 	state.grants.length = 0;
 	state.listFilters = null;
+	state.createError = null;
+	state.removedMeanwhile = false;
 };
 
 const addGrant = (
@@ -242,7 +196,7 @@ const createCaller = (userId = 'user-1') =>
 	bookmarkRouter.createCaller({
 		session: { userId, role: 'USER', organizationId: null },
 		headers: new Headers(),
-		prisma: prismaMock as unknown as PrismaClient,
+		prisma: {} as PrismaClient,
 	});
 
 describe('bookmarkRouter', () => {
@@ -616,5 +570,69 @@ describe('bookmarkRouter', () => {
 			['both', 2],
 			['old', 1],
 		]);
+	});
+
+	it('treats a bookmark saved twice at once as saved', async () => {
+		addGrant('double');
+		state.createError = new SqlQueryError('duplicate key', {
+			sqlState: '23505',
+		});
+
+		expect(await createCaller().toggle({ grantId: 'double' })).toEqual({
+			isBookmarked: true,
+			status: 'INTERESTED',
+		});
+	});
+
+	it('reports other failures to save', async () => {
+		state.createError = new SqlQueryError('no such grant', {
+			sqlState: '23503',
+		});
+
+		await expect(createCaller().toggle({ grantId: 'missing' })).rejects.toThrow(
+			'no such grant',
+		);
+	});
+
+	it('says so when the bookmark was removed before the change', async () => {
+		addGrant('gone');
+		const caller = createCaller();
+		await caller.toggle({ grantId: 'gone' });
+		state.removedMeanwhile = true;
+
+		await expect(
+			caller.setStatus({ grantId: 'gone', status: 'APPLIED' }),
+		).rejects.toMatchObject({ code: 'NOT_FOUND' });
+	});
+
+	it('leaves the bookmarks of another user alone', async () => {
+		addGrant('theirs', $Enums.GrantStatus.CLOSED);
+		await createCaller('user-1').updateMeta({
+			grantId: 'theirs',
+			tags: ['keep'],
+		});
+		const before = structuredClone(state.bookmarks);
+		const [{ id }] = before;
+		const other = createCaller('user-2');
+
+		await expect(
+			other.addTag({ bookmarkId: id, tag: 'x' }),
+		).rejects.toMatchObject({ code: 'NOT_FOUND' });
+		await expect(
+			other.removeTag({ bookmarkId: id, tag: 'keep' }),
+		).rejects.toMatchObject({ code: 'NOT_FOUND' });
+		expect(
+			await other.bulkUpdate({
+				ids: [id],
+				setStatus: 'APPLIED',
+				addTags: ['x'],
+			}),
+		).toEqual({ removedCount: 0, updatedCount: 0 });
+		expect(await other.bulkUpdate({ ids: [id], remove: true })).toEqual({
+			removedCount: 0,
+			updatedCount: 0,
+		});
+		expect(await other.removeClosed()).toEqual({ removedCount: 0 });
+		expect(state.bookmarks).toEqual(before);
 	});
 });

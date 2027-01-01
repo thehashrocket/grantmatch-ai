@@ -13,6 +13,12 @@ updates:
         update-types: ["version-update:semver-major"]
     # Majors aren't in a group, so each gets its own pull request.
     groups:
+      # Prisma 8's CLI and its libraries pin each other, so they move together.
+      # A dependency joins the first group it matches, so this stays on top.
+      prisma-8:
+        applies-to: version-updates
+        patterns: ["prisma", "@prisma/orm-*"]
+        update-types: ["minor", "patch"]
       production:
         applies-to: version-updates
         dependency-type: "production"

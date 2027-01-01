@@ -1,12 +1,14 @@
 import { config as loadEnv } from "dotenv";
-import { defineConfig } from "@prisma/config";
+import { defineConfig } from "@prisma/prisma7/config";
 
 loadEnv();
 
-// This URL is only used by the Prisma CLI (generate, migrate). The app's
+// Config for the Prisma 7 CLI (`prisma7`). Prisma 8 has its own, prisma.config.ts.
+//
+// This URL is only used by the Prisma 7 CLI (generate, migrate). The app's
 // runtime client reads DATABASE_URL directly in src/lib/prisma.ts.
 //
-// Prefer the direct (non-pooled) connection: `prisma migrate` takes a
+// Prefer the direct (non-pooled) connection: `prisma7 migrate` takes a
 // session-level advisory lock, which PgBouncer in transaction mode (Neon's
 // pooled endpoint) does not hold reliably, leading to P1002 lock timeouts.
 // Locally only DATABASE_URL is set, so nothing changes there.

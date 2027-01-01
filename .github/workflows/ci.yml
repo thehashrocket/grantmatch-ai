@@ -18,7 +18,7 @@ jobs:
     name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
 
-    # `prisma.config.js` throws without a connection string, and /sitemap.xml
+    # `prisma7.config.js` throws without a connection string, and /sitemap.xml
     # queries the database during static export, so `pnpm build` needs a real
     # server rather than just a URL.
     services:
@@ -79,7 +79,12 @@ jobs:
       # Everything below typechecks against the generated client, so this has
       # to happen before lint and typecheck rather than only inside `build`.
       - name: Generate Prisma client
-        run: pnpm prisma generate
+        run: pnpm prisma7 generate
+
+      # Prisma 8 runs beside Prisma 7 and reads the same schema. Nothing in the
+      # app uses it yet; this fails if a schema change is one it can't read.
+      - name: Emit Prisma 8 contract
+        run: pnpm prisma contract emit
 
       - name: Lint
         run: pnpm lint
@@ -91,7 +96,7 @@ jobs:
         run: pnpm test
 
       - name: Apply migrations
-        run: pnpm prisma migrate deploy
+        run: pnpm prisma7 migrate deploy
 
       - name: Build
         run: pnpm build

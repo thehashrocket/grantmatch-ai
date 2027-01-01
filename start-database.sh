@@ -98,7 +98,7 @@ docker run \
   -p "$DB_PORT:5432" \
   "$POSTGRES_IMAGE" >/dev/null
 
-# Block until postgres accepts connections so `pnpm prisma migrate dev` can run
+# Block until postgres accepts connections so `pnpm prisma7 migrate dev` can run
 # immediately after this script instead of racing container startup.
 echo -n "Waiting for postgres to accept connections"
 for _ in $(seq 1 30); do
@@ -109,7 +109,7 @@ for _ in $(seq 1 30); do
     echo "DB_NAME=$DB_NAME"
     echo "DB_PORT=$DB_PORT"
     echo "Database container was successfully created"
-    echo "Next: pnpm prisma migrate dev"
+    echo "Next: pnpm prisma7 migrate dev"
     exit 0
   fi
   echo -n "."

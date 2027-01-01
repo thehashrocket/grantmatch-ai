@@ -54,15 +54,15 @@ GrantMatch AI streamlines the grant discovery process by:
 1. **Install dependencies**: `pnpm install`
 2. **Configure environment**: Copy `.env.example` to `.env` and set:
    - `DATABASE_URL` for PostgreSQL connection
-   - Deployments: set `DATABASE_URL` or `POSTGRES_PRISMA_URL` in your hosting env (Vercel Postgres uses `POSTGRES_PRISMA_URL`) so `prisma generate` runs during builds
+   - Deployments: set `DATABASE_URL` or `POSTGRES_PRISMA_URL` in your hosting env (Vercel Postgres uses `POSTGRES_PRISMA_URL`) so `prisma7 generate` runs during builds
    - `PRISMA_CLIENT_ENGINE_TYPE` to `library` (default in `.env.example`) to ensure the Node query engine is used instead of the data-proxy client
    - `NEXTAUTH_URL` and `NEXT_PUBLIC_APP_URL` to `http://localhost:3005`
    - `NEXTAUTH_SECRET` for session encryption
    - Optional: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for OAuth
    - Optional: `RESEND_API_KEY` for email notifications
 3. **Provision database**: `./start-database.sh` (regenerates local password)
-4. **Run migrations**: `pnpm prisma migrate dev`
-5. **Generate Prisma client**: `pnpm prisma generate`
+4. **Run migrations**: `pnpm prisma7 migrate dev`
+5. **Generate Prisma client**: `pnpm prisma7 generate`
 6. **Start dev server**: `pnpm dev` (runs on port 3005 with Turbopack)
 
 ## Application Structure
@@ -118,17 +118,19 @@ GrantMatch AI streamlines the grant discovery process by:
 ## Development Commands
 
 - **Dev server**: `pnpm dev` - Starts Next.js with Turbopack on port 3005
-- **Build**: `pnpm build` - Runs `prisma generate` then `next build`
+- **Build**: `pnpm build` - Runs `prisma7 generate`, `prisma contract emit`, then `next build`
 - **Lint**: `pnpm lint` - Runs Biome (`pnpm format` to auto-format)
 - **Typecheck**: `pnpm typecheck` - Runs `tsc --noEmit`
 - **Start production**: `pnpm start` - Starts production server
 - **Database setup**: `./start-database.sh` - Provisions local PostgreSQL
-- **Migrations**: `pnpm prisma migrate dev` - Apply schema changes to database
-- **Generate client**: `pnpm prisma generate` - Regenerate Prisma client after schema changes
+- **Migrations**: `pnpm prisma7 migrate dev` - Apply schema changes to database
+- **Generate client**: `pnpm prisma7 generate` - Regenerate Prisma client after schema changes
+- **Prisma 8 contract**: `pnpm prisma contract emit` - Regenerate it after schema changes
+- Prisma 7 and 8 are installed side by side. The app and all migrations use Prisma 7 (`prisma7`, `prisma7.config.js`). `prisma` is now Prisma 8 (`prisma.config.ts`), which only writes its contract to `src/prisma/generated/prisma8`. Do not run `prisma db sign` or `prisma db migrate`: previews share the production database.
 - **Import California grants**: `pnpm import:california` - Parse `source_files/california-grants-portal-data.csv` via the unified ingestion core
 - **Sync CA grants (CKAN)**: `pnpm sync:ca-grants` - Runs the CKAN-based nightly sync locally (uses unified ingestion core)
 - **Sync Federal grants (index)**: `pnpm sync:federal-grants` - Runs the Grants.gov index ingest (no detail fetch; details are on-demand)
-- **Prisma Studio**: `pnpm prisma studio` - Visual database browser
+- **Prisma Studio**: `pnpm prisma7 studio` - Visual database browser
 
 ## Cron-triggered grant sync
 
@@ -161,8 +163,8 @@ GrantMatch AI streamlines the grant discovery process by:
 
 ## Migrations (dev)
 
-- Apply schema changes: `pnpm prisma migrate dev` (or `pnpm prisma migrate reset` to wipe dev data).
-- Regenerate client after schema updates: `pnpm prisma generate`.
+- Apply schema changes: `pnpm prisma7 migrate dev` (or `pnpm prisma7 migrate reset` to wipe dev data).
+- Regenerate client after schema updates: `pnpm prisma7 generate`.
 
 ## Development & Testing
 

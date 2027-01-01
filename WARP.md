@@ -31,10 +31,10 @@ pnpm typecheck
 ./start-database.sh
 
 # Update database schema and run migrations
-pnpm prisma migrate dev
+pnpm prisma7 migrate dev
 
 # Regenerate Prisma client after schema changes
-pnpm prisma generate
+pnpm prisma7 generate
 
 # Generate password hash for seeded accounts
 pnpm tsx scripts/generate-password.ts "your-password-here"
@@ -168,7 +168,7 @@ RESEND_API_KEY="your-resend-key"
 ### Development Setup
 1. Copy environment variables and update `DATABASE_URL`
 2. Run `./start-database.sh` to start local Postgres with Docker
-3. Run `pnpm prisma migrate dev` to set up database schema
+3. Run `pnpm prisma7 migrate dev` to set up database schema
 4. Run `pnpm dev` to start development server on port 3005
 
 ## Code Style & Standards

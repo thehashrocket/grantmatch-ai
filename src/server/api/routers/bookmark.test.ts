@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { $Enums, type PrismaClient } from '@/prisma/generated/client';
+import type { BookmarkListFilters } from '@/server/bookmarks/queries';
 import { bookmarkRouter } from './bookmark';
 
 vi.hoisted(() => {
@@ -66,67 +67,9 @@ const createPrismaMock = (store: {
 					b.userId === where.userId_grantId.userId &&
 					b.grantId === where.userId_grantId.grantId,
 			) ?? null,
-		count: ({ where }: { where: Record<string, unknown> }) =>
-			store.bookmarks.filter((bookmark) => {
-				if (where.userId && bookmark.userId !== where.userId) return false;
-				if (
-					where.status &&
-					'grant' in where === false &&
-					(typeof where.status === 'string'
-						? bookmark.status !== where.status
-						: Array.isArray((where.status as { in?: string[] }).in) &&
-							!(where.status as { in?: string[] }).in?.includes(
-								bookmark.status,
-							))
-				) {
-					return false;
-				}
-				if (where.grant && typeof where.grant === 'object') {
-					const grant = store.grants.find((g) => g.id === bookmark.grantId);
-					const grantStatus = (
-						where.grant as {
-							status?: { in?: string[] } | string;
-						}
-					).status;
-					if (grantStatus) {
-						const statuses = Array.isArray(
-							(grantStatus as { in?: string[] }).in,
-						)
-							? ((grantStatus as { in?: string[] }).in as string[])
-							: [grantStatus as string];
-						if (!statuses.includes(grant?.status ?? '')) return false;
-					}
-				}
-				if ('note' in where) {
-					if (where.note === null && bookmark.note !== null) return false;
-					if (
-						typeof where.note === 'object' &&
-						(where.note as { not?: null }).not === null &&
-						bookmark.note === null
-					) {
-						return false;
-					}
-				}
-				if (where.tags && typeof where.tags === 'object') {
-					const tagsWhere = where.tags as {
-						hasSome?: string[];
-						hasEvery?: string[];
-					};
-					if (tagsWhere.hasSome) {
-						const hasSome = tagsWhere.hasSome.some((tag) =>
-							bookmark.tags.includes(tag),
-						);
-						if (!hasSome) return false;
-					}
-					if (tagsWhere.hasEvery) {
-						const hasAll = tagsWhere.hasEvery.every((tag) =>
-							bookmark.tags.includes(tag),
-						);
-						if (!hasAll) return false;
-					}
-				}
-				return true;
-			}).length,
+		count: ({ where }: { where: { userId: string } }) =>
+			store.bookmarks.filter((bookmark) => bookmark.userId === where.userId)
+				.length,
 		create: ({ data }: { data: Partial<TestBookmark> }) => {
 			const bookmark: TestBookmark = {
 				id: `bm-${store.bookmarks.length + 1}`,
@@ -164,73 +107,13 @@ const createPrismaMock = (store: {
 		},
 		findMany: ({
 			where,
-			include,
 		}: {
-			where: {
-				userId?: string;
-				grantId?: { in?: string[] };
-				id?: { in?: string[] };
-			};
-			select?: { grantId?: boolean; status?: boolean };
-			include?: { grant?: { select: Record<string, boolean> } };
-		}) => {
-			let results = [...store.bookmarks];
-			if (where?.userId) {
-				results = results.filter(
-					(bookmark) => bookmark.userId === where.userId,
-				);
-			}
-			if (where?.grantId?.in) {
-				results = results.filter((bookmark) =>
-					where.grantId?.in?.includes(bookmark.grantId),
-				);
-			}
-			if (where?.id?.in) {
-				results = results.filter((bookmark) =>
-					where.id?.in?.includes(bookmark.id),
-				);
-			}
-			if ((where as { note?: unknown }).note !== undefined) {
-				const noteCond = (where as { note?: unknown }).note;
-				results = results.filter((bookmark) => {
-					if (noteCond === null) return bookmark.note === null;
-					if (
-						typeof noteCond === 'object' &&
-						(noteCond as { not?: null }).not === null
-					) {
-						return bookmark.note !== null;
-					}
-					return true;
-				});
-			}
-			if ((where as { tags?: unknown }).tags) {
-				const tagsCond = (
-					where as { tags?: { hasSome?: string[]; hasEvery?: string[] } }
-				).tags;
-				results = results.filter((bookmark) => {
-					if (tagsCond?.hasSome) {
-						const hasSome = tagsCond.hasSome.some((tag) =>
-							bookmark.tags.includes(tag),
-						);
-						if (!hasSome) return false;
-					}
-					if (tagsCond?.hasEvery) {
-						const hasAll = tagsCond.hasEvery.every((tag) =>
-							bookmark.tags.includes(tag),
-						);
-						if (!hasAll) return false;
-					}
-					return true;
-				});
-			}
-			return results.map((bookmark) => {
-				if (include?.grant) {
-					const grant = store.grants.find((g) => g.id === bookmark.grantId);
-					return { ...bookmark, grant };
-				}
-				return bookmark;
-			});
-		},
+			where: { userId: string; id: { in: string[] } };
+		}) =>
+			store.bookmarks.filter(
+				(bookmark) =>
+					bookmark.userId === where.userId && where.id.in.includes(bookmark.id),
+			),
 		updateMany: ({
 			where,
 			data,
@@ -283,16 +166,49 @@ const createPrismaMock = (store: {
 	},
 });
 
-const state = {
+const state = vi.hoisted(() => ({
 	bookmarks: [] as TestBookmark[],
 	grants: [] as TestGrant[],
-};
+	listFilters: null as BookmarkListFilters | null,
+}));
+
+// Reads go through Prisma 8. The SQL has its own tests in
+// src/server/bookmarks/queries.test.ts; here they answer from the same store
+// that the Prisma 7 writes below change.
+vi.mock('@/server/bookmarks/queries', () => {
+	const ofUser = (userId: string) =>
+		state.bookmarks.filter((bookmark) => bookmark.userId === userId);
+	const grantOf = (bookmark: TestBookmark) =>
+		state.grants.find((grant) => grant.id === bookmark.grantId) ?? null;
+	const query = <T>(rows: T[]) => ({ all: async () => rows });
+
+	return {
+		bookmarkListQuery: (userId: string, filters: BookmarkListFilters) => {
+			state.listFilters = filters;
+			return query(
+				ofUser(userId).map((bookmark) => ({
+					...bookmark,
+					grant: grantOf(bookmark),
+				})),
+			);
+		},
+		bookmarkStatusesQuery: (userId: string, grantIds: string[]) =>
+			query(ofUser(userId).filter((b) => grantIds.includes(b.grantId))),
+		bookmarkTagsQuery: (userId: string) => query(ofUser(userId)),
+		countClosedBookmarks: async (userId: string) =>
+			ofUser(userId).filter(
+				(b) => grantOf(b)?.status === $Enums.GrantStatus.CLOSED,
+			).length,
+		grantMatchesQuery: () => query([]),
+	};
+});
 
 const prismaMock = createPrismaMock(state);
 
 const resetState = () => {
 	state.bookmarks.length = 0;
 	state.grants.length = 0;
+	state.listFilters = null;
 };
 
 const addGrant = (
@@ -508,44 +424,17 @@ describe('bookmarkRouter', () => {
 		expect(removed.tags).toEqual(['new tag']);
 	});
 
-	it('filters bookmarks by tagsAny and tagsAll', async () => {
-		addGrant('tag-a', $Enums.GrantStatus.OPEN);
-		addGrant('tag-b', $Enums.GrantStatus.OPEN);
-		state.bookmarks.push(
-			{
-				id: 'bm-a',
-				userId: 'user-1',
-				grantId: 'tag-a',
-				status: $Enums.BookmarkStatus.INTERESTED,
-				note: null,
-				tags: ['education', 'stem'],
-				createdAt: new Date(),
-				updatedAt: new Date(),
-			},
-			{
-				id: 'bm-b',
-				userId: 'user-1',
-				grantId: 'tag-b',
-				status: $Enums.BookmarkStatus.INTERESTED,
-				note: null,
-				tags: ['health'],
-				createdAt: new Date(),
-				updatedAt: new Date(),
-			},
-		);
-
+	it('passes normalized tag filters to the query', async () => {
 		const caller = createCaller();
-		const anyResult = await caller.list({
-			filters: { tagsAny: ['stem'] },
-		});
-		expect(anyResult.items).toHaveLength(1);
-		expect(anyResult.items[0]?.id).toBe('bm-a');
 
-		const allResult = await caller.list({
-			filters: { tagsAll: ['education', 'stem'] },
+		await caller.list({
+			filters: { tagsAny: [' STEM '], tagsAll: ['Education', 'education'] },
 		});
-		expect(allResult.items).toHaveLength(1);
-		expect(allResult.items[0]?.id).toBe('bm-a');
+
+		expect(state.listFilters).toMatchObject({
+			tagsAny: ['stem'],
+			tagsAll: ['education'],
+		});
 	});
 
 	it('passes the deadline type on to the grant card', async () => {
@@ -683,5 +572,49 @@ describe('bookmarkRouter', () => {
 
 		expect(result.removedCount).toBe(1);
 		expect(state.bookmarks).toHaveLength(0);
+	});
+
+	it('keeps one user out of the bookmarks of another', async () => {
+		addGrant('shared', $Enums.GrantStatus.CLOSED);
+		await createCaller('user-1').updateMeta({
+			grantId: 'shared',
+			tags: ['private'],
+		});
+		const other = createCaller('user-2');
+
+		expect((await other.list({})).items).toEqual([]);
+		expect(await other.statusMap({ grantIds: ['shared'] })).toEqual({});
+		expect(await other.getMyTags()).toEqual([]);
+		expect(await other.closedSummary()).toEqual({ closedCount: 0 });
+	});
+
+	it('reads a bookmark with NULL tags as having none', async () => {
+		addGrant('untagged');
+		const caller = createCaller();
+		await caller.toggle({ grantId: 'untagged' });
+		Object.assign(state.bookmarks[0], { tags: null });
+
+		expect((await caller.list({})).items[0]?.tags).toEqual([]);
+		expect(
+			(await caller.statusMap({ grantIds: ['untagged'] })).untagged?.tags,
+		).toEqual([]);
+		expect(await caller.getMyTags()).toEqual([]);
+	});
+
+	it('counts tags and lists the most recently used first', async () => {
+		addGrant('a');
+		addGrant('b');
+		const caller = createCaller();
+		await caller.updateMeta({ grantId: 'a', tags: ['old', 'both'] });
+		await caller.updateMeta({ grantId: 'b', tags: ['both'] });
+		state.bookmarks[0].updatedAt = new Date('2026-01-01T00:00:00Z');
+		state.bookmarks[1].updatedAt = new Date('2026-02-01T00:00:00Z');
+
+		expect(
+			(await caller.getMyTags()).map(({ tag, count }) => [tag, count]),
+		).toEqual([
+			['both', 2],
+			['old', 1],
+		]);
 	});
 });

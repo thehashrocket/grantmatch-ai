@@ -17,9 +17,15 @@ export type BookmarkListFilters = {
 	tagsAll: string[];
 };
 
-// Every bookmark query starts here, so none can reach another user's rows.
-function userBookmarks(userId: string) {
+// Every bookmark query and change starts here, so none can reach another user's
+// rows.
+export function userBookmarks(userId: string) {
 	return db8.orm.public.GrantBookmark.where({ userId });
+}
+
+// The tags column allows NULL in the database, which Prisma 7 read as no tags.
+export function toTagList(tags: readonly (string | null)[] | null) {
+	return (tags ?? []).filter((tag) => tag !== null);
 }
 
 export function bookmarkStatusesQuery(userId: string, grantIds: string[]) {
@@ -103,29 +109,25 @@ type Bookmarks = ReturnType<typeof userBookmarks>;
 function sortBookmarks(bookmarks: Bookmarks, sort: BookmarkSort) {
 	switch (sort) {
 		case 'DEADLINE_ASC':
-			return bookmarks.orderBy([
-				(b) => b.grant.deadline.asc(),
-				(b) => b.id.desc(),
-			]);
+			return newestFirst(bookmarks.orderBy((b) => b.grant.deadline.asc()));
 		case 'DEADLINE_DESC':
-			return bookmarks.orderBy([
-				(b) => b.grant.deadline.desc(),
-				(b) => b.id.desc(),
-			]);
+			return newestFirst(bookmarks.orderBy((b) => b.grant.deadline.desc()));
 		case 'TITLE_ASC':
-			return bookmarks.orderBy([
-				(b) => b.grant.title.asc(),
-				(b) => b.id.desc(),
-			]);
+			return newestFirst(bookmarks.orderBy((b) => b.grant.title.asc()));
 		case 'AMOUNT_DESC':
-			return bookmarks.orderBy([
-				(b) => b.grant.estimatedTotalFunding.desc(),
-				(b) => b.id.desc(),
-			]);
+			return newestFirst(
+				bookmarks.orderBy((b) => b.grant.estimatedTotalFunding.desc()),
+			);
 		default:
 			// FIT_DESC is sorted again in memory with the organization's own scores.
-			return bookmarks.orderBy([(b) => b.createdAt.desc(), (b) => b.id.desc()]);
+			return newestFirst(bookmarks);
 	}
+}
+
+// Breaks ties. Ids alone can't: the ones Prisma 8 creates are random, while
+// Prisma 7's grew with time.
+function newestFirst(bookmarks: Bookmarks) {
+	return bookmarks.orderBy([(b) => b.createdAt.desc(), (b) => b.id.desc()]);
 }
 
 export async function countClosedBookmarks(userId: string) {
@@ -137,6 +139,12 @@ export async function countClosedBookmarks(userId: string) {
 
 export function bookmarkTagsQuery(userId: string) {
 	return userBookmarks(userId).select('tags', 'updatedAt');
+}
+
+export function bookmarksByIdQuery(userId: string, ids: string[]) {
+	return userBookmarks(userId)
+		.where((b) => b.id.in(ids))
+		.select('id', 'tags');
 }
 
 export function grantMatchesQuery(organizationId: string, grantIds: string[]) {

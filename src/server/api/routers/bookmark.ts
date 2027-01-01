@@ -10,17 +10,28 @@ import {
 import { deriveScorePresentation } from '@/lib/services/score-presentation';
 import { normalizeTags } from '@/lib/utils/normalizeTags';
 import type { GrantMatch } from '@/lib/types/grant';
-import { $Enums, Prisma } from '@/prisma/generated/client';
-import type { PrismaClient } from '@/prisma/generated/client';
+import { isUniqueViolation } from '@/lib/prisma8';
+import { $Enums } from '@/prisma/generated/client';
 import { ensureGrantMatches } from '@/server/grants/match/upsertGrantMatch';
 import { parseSubscoresJson } from '@/lib/utils/match-explanation';
 import { getListingUrl } from '@/lib/utils/listing-url';
 import {
+	countBookmarks,
+	createBookmark,
+	deleteBookmarks,
+	deleteClosedBookmarks,
+	findBookmark,
+	setBookmarksStatus,
+	updateBookmark,
+} from '@/server/bookmarks/mutations';
+import {
 	bookmarkListQuery,
 	bookmarkStatusesQuery,
 	bookmarkTagsQuery,
+	bookmarksByIdQuery,
 	countClosedBookmarks,
 	grantMatchesQuery,
+	toTagList,
 } from '@/server/bookmarks/queries';
 
 const BOOKMARK_LIMIT = 100;
@@ -42,10 +53,6 @@ type BookmarkGrant = NonNullable<
 		ReturnType<ReturnType<typeof bookmarkListQuery>['all']>
 	>[number]['grant']
 >;
-
-// The tags column allows NULL in the database, which Prisma 7 read as no tags.
-const toTagList = (tags: readonly (string | null)[] | null) =>
-	(tags ?? []).filter((tag) => tag !== null);
 
 const extractReasonsFromSubscores = (
 	subscoresJson: unknown,
@@ -152,13 +159,8 @@ const mapGrantToMatch = (
 	};
 };
 
-const ensureBookmarkLimit = async (
-	prismaClient: PrismaClient,
-	userId: string,
-) => {
-	const count = await prismaClient.grantBookmark.count({
-		where: { userId },
-	});
+const ensureBookmarkLimit = async (userId: string) => {
+	const count = await countBookmarks(userId);
 
 	if (count >= BOOKMARK_LIMIT) {
 		throw new TRPCError({
@@ -166,6 +168,16 @@ const ensureBookmarkLimit = async (
 			message: 'BOOKMARK_LIMIT_REACHED',
 		});
 	}
+};
+
+// Changes a bookmark that was just read. It can only be missing if it was
+// removed in between, for example in another tab.
+const changeBookmark = async (...args: Parameters<typeof updateBookmark>) => {
+	const bookmark = await updateBookmark(...args);
+	if (!bookmark) {
+		throw new TRPCError({ code: 'NOT_FOUND' });
+	}
+	return bookmark;
 };
 
 const requireUserId = (ctx: {
@@ -183,30 +195,22 @@ export const bookmarkRouter = router({
 		.input(z.object({ grantId: z.string() }))
 		.mutation(async ({ ctx, input }) => {
 			const userId = requireUserId(ctx);
-			const prismaClient = ctx.prisma;
 
-			const existing = await prismaClient.grantBookmark.findUnique({
-				where: {
-					userId_grantId: { userId, grantId: input.grantId },
-				},
+			const existing = await findBookmark(userId, {
+				grantId: input.grantId,
 			});
 
 			if (existing) {
-				await prismaClient.grantBookmark.delete({
-					where: { id: existing.id },
-				});
+				await deleteBookmarks(userId, [existing.id]);
 				return { isBookmarked: false as const };
 			}
 
-			await ensureBookmarkLimit(prismaClient, userId);
+			await ensureBookmarkLimit(userId);
 
 			try {
-				const bookmark = await prismaClient.grantBookmark.create({
-					data: {
-						userId,
-						grantId: input.grantId,
-						status: $Enums.BookmarkStatus.INTERESTED,
-					},
+				const bookmark = await createBookmark(userId, {
+					grantId: input.grantId,
+					status: $Enums.BookmarkStatus.INTERESTED,
 				});
 
 				return {
@@ -214,10 +218,8 @@ export const bookmarkRouter = router({
 					status: bookmark.status,
 				};
 			} catch (error) {
-				if (
-					error instanceof Prisma.PrismaClientKnownRequestError &&
-					error.code === 'P2002'
-				) {
+				// Saved twice at once, for example by a double click.
+				if (isUniqueViolation(error)) {
 					return {
 						isBookmarked: true as const,
 						status: $Enums.BookmarkStatus.INTERESTED,
@@ -236,22 +238,16 @@ export const bookmarkRouter = router({
 		)
 		.mutation(async ({ ctx, input }) => {
 			const userId = requireUserId(ctx);
-			const prismaClient = ctx.prisma;
 
-			const existing = await prismaClient.grantBookmark.findUnique({
-				where: {
-					userId_grantId: { userId, grantId: input.grantId },
-				},
+			const existing = await findBookmark(userId, {
+				grantId: input.grantId,
 			});
 
 			if (!existing) {
-				await ensureBookmarkLimit(prismaClient, userId);
-				const bookmark = await prismaClient.grantBookmark.create({
-					data: {
-						userId,
-						grantId: input.grantId,
-						status: input.status,
-					},
+				await ensureBookmarkLimit(userId);
+				const bookmark = await createBookmark(userId, {
+					grantId: input.grantId,
+					status: input.status,
 				});
 
 				return {
@@ -260,9 +256,8 @@ export const bookmarkRouter = router({
 				};
 			}
 
-			const updated = await prismaClient.grantBookmark.update({
-				where: { id: existing.id },
-				data: { status: input.status },
+			const updated = await changeBookmark(userId, existing.id, {
+				status: input.status,
 			});
 
 			return {
@@ -323,7 +318,6 @@ export const bookmarkRouter = router({
 				.optional(),
 		)
 		.query(async ({ ctx, input }) => {
-			const prismaClient = ctx.prisma;
 			const userId = requireUserId(ctx);
 			const organizationId = ctx.session?.organizationId ?? null;
 			const filters = input?.filters;
@@ -387,7 +381,7 @@ export const bookmarkRouter = router({
 
 			if (organizationId && grantIds.length > 0) {
 				await ensureGrantMatches({
-					prisma: prismaClient,
+					prisma: ctx.prisma,
 					organizationId,
 					grantIds,
 				});
@@ -451,16 +445,7 @@ export const bookmarkRouter = router({
 
 	removeClosed: protectedProcedure.mutation(async ({ ctx }) => {
 		const userId = requireUserId(ctx);
-		const result = await ctx.prisma.grantBookmark.deleteMany({
-			where: {
-				userId,
-				grant: {
-					status: $Enums.GrantStatus.CLOSED,
-				},
-			},
-		});
-
-		return { removedCount: result.count };
+		return { removedCount: await deleteClosedBookmarks(userId) };
 	}),
 
 	updateMeta: protectedProcedure
@@ -473,26 +458,20 @@ export const bookmarkRouter = router({
 		)
 		.mutation(async ({ ctx, input }) => {
 			const userId = requireUserId(ctx);
-			const prismaClient = ctx.prisma;
 			const normalizedTags = normalizeTags(input.tags);
 			const note = input.note === undefined ? undefined : (input.note ?? null);
 
-			let bookmark = await prismaClient.grantBookmark.findUnique({
-				where: {
-					userId_grantId: { userId, grantId: input.grantId },
-				},
+			let bookmark = await findBookmark(userId, {
+				grantId: input.grantId,
 			});
 
 			if (!bookmark) {
-				await ensureBookmarkLimit(prismaClient, userId);
-				bookmark = await prismaClient.grantBookmark.create({
-					data: {
-						userId,
-						grantId: input.grantId,
-						status: $Enums.BookmarkStatus.INTERESTED,
-						tags: normalizedTags,
-						note: note ?? null,
-					},
+				await ensureBookmarkLimit(userId);
+				bookmark = await createBookmark(userId, {
+					grantId: input.grantId,
+					status: $Enums.BookmarkStatus.INTERESTED,
+					tags: normalizedTags,
+					note: note ?? null,
 				});
 				return {
 					isBookmarked: true as const,
@@ -502,12 +481,9 @@ export const bookmarkRouter = router({
 				};
 			}
 
-			const updated = await prismaClient.grantBookmark.update({
-				where: { id: bookmark.id },
-				data: {
-					...(input.tags !== undefined ? { tags: normalizedTags } : {}),
-					...(note !== undefined ? { note } : {}),
-				},
+			const updated = await changeBookmark(userId, bookmark.id, {
+				...(input.tags !== undefined ? { tags: normalizedTags } : {}),
+				...(note !== undefined ? { note } : {}),
 			});
 
 			return {
@@ -527,11 +503,8 @@ export const bookmarkRouter = router({
 		)
 		.mutation(async ({ ctx, input }) => {
 			const userId = requireUserId(ctx);
-			const prismaClient = ctx.prisma;
 
-			const bookmark = await prismaClient.grantBookmark.findFirst({
-				where: { id: input.bookmarkId, userId },
-			});
+			const bookmark = await findBookmark(userId, { id: input.bookmarkId });
 
 			if (!bookmark) {
 				throw new TRPCError({ code: 'NOT_FOUND' });
@@ -542,9 +515,8 @@ export const bookmarkRouter = router({
 				return { tags: bookmark.tags };
 			}
 
-			const updated = await prismaClient.grantBookmark.update({
-				where: { id: bookmark.id },
-				data: { tags: nextTags },
+			const updated = await changeBookmark(userId, bookmark.id, {
+				tags: nextTags,
 			});
 
 			return { tags: updated.tags };
@@ -559,11 +531,8 @@ export const bookmarkRouter = router({
 		)
 		.mutation(async ({ ctx, input }) => {
 			const userId = requireUserId(ctx);
-			const prismaClient = ctx.prisma;
 
-			const bookmark = await prismaClient.grantBookmark.findFirst({
-				where: { id: input.bookmarkId, userId },
-			});
+			const bookmark = await findBookmark(userId, { id: input.bookmarkId });
 
 			if (!bookmark) {
 				throw new TRPCError({ code: 'NOT_FOUND' });
@@ -579,9 +548,8 @@ export const bookmarkRouter = router({
 				return { tags: bookmark.tags };
 			}
 
-			const updated = await prismaClient.grantBookmark.update({
-				where: { id: bookmark.id },
-				data: { tags: nextTags },
+			const updated = await changeBookmark(userId, bookmark.id, {
+				tags: nextTags,
 			});
 
 			return { tags: updated.tags };
@@ -599,18 +567,14 @@ export const bookmarkRouter = router({
 		)
 		.mutation(async ({ ctx, input }) => {
 			const userId = requireUserId(ctx);
-			const prismaClient = ctx.prisma;
 			const addTags = normalizeTags(input.addTags);
 			const removeTags = normalizeTags(input.removeTags);
 
 			if (input.remove) {
-				const removed = await prismaClient.grantBookmark.deleteMany({
-					where: {
-						userId,
-						id: { in: input.ids },
-					},
-				});
-				return { removedCount: removed.count, updatedCount: 0 };
+				return {
+					removedCount: await deleteBookmarks(userId, input.ids),
+					updatedCount: 0,
+				};
 			}
 
 			const updatedIds = new Set<string>();
@@ -618,20 +582,11 @@ export const bookmarkRouter = router({
 				input.setStatus || addTags.length || removeTags.length,
 			);
 			const bookmarks = needsLookup
-				? await prismaClient.grantBookmark.findMany({
-						where: { userId, id: { in: input.ids } },
-						select: { id: true, tags: true },
-					})
+				? await bookmarksByIdQuery(userId, input.ids).all()
 				: [];
 
 			if (input.setStatus) {
-				await prismaClient.grantBookmark.updateMany({
-					where: {
-						userId,
-						id: { in: input.ids },
-					},
-					data: { status: input.setStatus },
-				});
+				await setBookmarksStatus(userId, input.ids, input.setStatus);
 				for (const bookmark of bookmarks) {
 					updatedIds.add(bookmark.id);
 				}
@@ -639,7 +594,8 @@ export const bookmarkRouter = router({
 
 			if (addTags.length || removeTags.length) {
 				for (const bookmark of bookmarks) {
-					let nextTags = bookmark.tags;
+					const currentTags = toTagList(bookmark.tags);
+					let nextTags = currentTags;
 					if (removeTags.length) {
 						nextTags = nextTags.filter((tag) => !removeTags.includes(tag));
 					}
@@ -647,13 +603,10 @@ export const bookmarkRouter = router({
 						nextTags = normalizeTags([...nextTags, ...addTags]);
 					}
 					const unchanged =
-						nextTags.length === bookmark.tags.length &&
-						nextTags.every((tag, index) => tag === bookmark.tags[index]);
+						nextTags.length === currentTags.length &&
+						nextTags.every((tag, index) => tag === currentTags[index]);
 					if (unchanged) continue;
-					await prismaClient.grantBookmark.update({
-						where: { id: bookmark.id },
-						data: { tags: nextTags },
-					});
+					await changeBookmark(userId, bookmark.id, { tags: nextTags });
 					updatedIds.add(bookmark.id);
 				}
 			}

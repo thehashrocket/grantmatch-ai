@@ -18,7 +18,7 @@ Follow these standards to keep contributions consistent with the GrantMatch AI c
 - `pnpm typecheck` runs `tsc --noEmit`.
 - Node 24 LTS is required (`.nvmrc`, `engines.node: "24.x"`).
 - `pnpm prisma7 migrate dev` updates the local database; pair with `pnpm prisma7 generate` and `pnpm prisma contract emit` after schema edits.
-- Prisma 7 and 8 are installed side by side. The app and all migrations use Prisma 7 (`prisma7`, `prisma7.config.js`). `prisma` is now Prisma 8 (`prisma.config.ts`), which only writes its contract to `src/prisma/generated/prisma8`. Do not run `prisma db sign` or `prisma db migrate`: previews share the production database.
+- Prisma 7 and 8 are installed side by side. Migrations and most queries use Prisma 7 (`prisma7`, `prisma7.config.js`, `db` from `src/lib/db.ts`). `prisma` is now Prisma 8 (`prisma.config.ts`), which writes its contract to `src/prisma/generated/prisma8`; code that has moved over uses `db8` from `src/lib/prisma8.ts`, on the same connection pool. Do not run `prisma db sign` or `prisma db migrate`: previews share the production database.
 
 ## Coding Style & Naming Conventions
 

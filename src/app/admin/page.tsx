@@ -1,44 +1,14 @@
 import Link from 'next/link';
 import { GrantSyncPanel } from '@/components/admin/grant-sync-panel';
-import { db } from '@/lib/db';
 import { $Enums } from '@/prisma/generated/client';
 import { FitScoreBackfill } from '@/components/admin/fit-score-backfill';
 import { Button } from '@/components/ui/button';
+import { latestSyncRunQuery } from '@/server/admin/queries';
 
 export default async function AdminPage() {
 	const [latestFederalRun, latestCaliforniaRun] = await Promise.all([
-		db.grantSyncRun.findFirst({
-			where: { source: $Enums.GrantSource.FEDERAL },
-			orderBy: { startedAt: 'desc' },
-			select: {
-				id: true,
-				status: true,
-				startedAt: true,
-				finishedAt: true,
-				recordsFetched: true,
-				createdCount: true,
-				updatedCount: true,
-				unchangedCount: true,
-				closedCount: true,
-				reopenedCount: true,
-			},
-		}),
-		db.grantSyncRun.findFirst({
-			where: { source: $Enums.GrantSource.CALIFORNIA },
-			orderBy: { startedAt: 'desc' },
-			select: {
-				id: true,
-				status: true,
-				startedAt: true,
-				finishedAt: true,
-				recordsFetched: true,
-				createdCount: true,
-				updatedCount: true,
-				unchangedCount: true,
-				closedCount: true,
-				reopenedCount: true,
-			},
-		}),
+		latestSyncRunQuery($Enums.GrantSource.FEDERAL).first(),
+		latestSyncRunQuery($Enums.GrantSource.CALIFORNIA).first(),
 	]);
 
 	return (

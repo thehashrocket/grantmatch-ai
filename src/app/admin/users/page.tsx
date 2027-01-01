@@ -2,12 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
-import { db } from '@/lib/db';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { $Enums, Prisma } from '@/prisma/generated/client';
+import type { $Enums } from '@/prisma/generated/client';
 import { authOptions } from '@/lib/auth';
+import { adminUsersQuery } from '@/server/admin/queries';
 
 export const metadata: Metadata = {
 	title: 'Admin Users - AI GrantMatch',
@@ -111,99 +111,13 @@ export default async function AdminUsersPage({
 	const pageSizeValue = parseNumberParam(getParam(params, 'pageSize')) ?? 25;
 	const pageSize = pageSizeValue > 0 ? pageSizeValue : 25;
 
-	const where: Prisma.UserWhereInput = {};
-	if (roleValue) {
-		where.role = roleValue;
-	}
-	const organizationConditions: Prisma.OrganizationWhereInput[] = [];
-	if (state) {
-		organizationConditions.push({
-			state: {
-				equals: state,
-				mode: 'insensitive',
-			},
-		});
-	}
-	if (organizationName) {
-		organizationConditions.push({
-			name: {
-				contains: organizationName,
-				mode: 'insensitive',
-			},
-		});
-	}
-	if (organizationFilter === 'without') {
-		where.organization = { is: null };
-	} else if (organizationFilter === 'with') {
-		where.organization = {
-			is:
-				organizationConditions.length > 0
-					? { AND: organizationConditions }
-					: {},
-		};
-	} else if (organizationConditions.length > 0) {
-		where.organization = {
-			is: {
-				AND: organizationConditions,
-			},
-		};
-	}
-	if (query) {
-		where.OR = [
-			{
-				firstName: {
-					contains: query,
-					mode: 'insensitive',
-				},
-			},
-			{
-				lastName: {
-					contains: query,
-					mode: 'insensitive',
-				},
-			},
-			{
-				email: {
-					contains: query,
-					mode: 'insensitive',
-				},
-			},
-			{
-				organization: {
-					is: {
-						name: {
-							contains: query,
-							mode: 'insensitive',
-						},
-					},
-				},
-			},
-		];
-	}
-
-	const users = await db.user.findMany({
-		where,
-		select: {
-			id: true,
-			firstName: true,
-			lastName: true,
-			email: true,
-			role: true,
-			createdAt: true,
-			organization: {
-				select: {
-					name: true,
-					state: true,
-				},
-			},
-			_count: {
-				select: {
-					grantBookmarks: true,
-				},
-			},
-		},
-		orderBy: { createdAt: 'desc' },
-	});
+	const users = await adminUsersQuery({
+		query,
+		role: roleValue,
+		state,
+		organizationName,
+		organizationFilter,
+	}).all();
 
 	let rows: UserRow[] = users.map((user) => ({
 		id: user.id,
@@ -213,7 +127,7 @@ export default async function AdminUsersPage({
 		role: user.role,
 		createdAt: user.createdAt,
 		organization: user.organization,
-		bookmarks: user._count.grantBookmarks,
+		bookmarks: user.grantBookmarks,
 	}));
 
 	if (minBookmarksValue !== null) {

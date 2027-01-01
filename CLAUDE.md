@@ -15,7 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Database migrations**: `pnpm prisma7 migrate dev` - Apply schema changes to database
 - **Generate Prisma client**: `pnpm prisma7 generate` - Regenerate Prisma client after schema changes
 - **Emit Prisma 8 contract**: `pnpm prisma contract emit` - Run after `prisma7 generate` when the schema changes
-- **Two Prisma versions**: Prisma 7 and 8 are installed side by side. The app and all migrations use Prisma 7 (`prisma7`, `prisma7.config.js`). `prisma` is now Prisma 8 (`prisma.config.ts`), which only writes its contract to `src/prisma/generated/prisma8`. Do not run `prisma db sign` or `prisma db migrate`: previews share the production database.
+- **Two Prisma versions**: Prisma 7 and 8 are installed side by side. Migrations and most queries use Prisma 7 (`prisma7`, `prisma7.config.js`, `db` from `src/lib/db.ts`). `prisma` is now Prisma 8 (`prisma.config.ts`), which writes its contract to `src/prisma/generated/prisma8`; code that has moved over uses `db8` from `src/lib/prisma8.ts`, on the same connection pool. Do not run `prisma db sign` or `prisma db migrate`: previews share the production database.
 
 ## Project Overview
 

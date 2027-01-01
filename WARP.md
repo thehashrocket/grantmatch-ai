@@ -33,8 +33,9 @@ pnpm typecheck
 # Update database schema and run migrations
 pnpm prisma7 migrate dev
 
-# Regenerate Prisma client after schema changes
+# Regenerate both Prisma clients after schema changes
 pnpm prisma7 generate
+pnpm prisma contract emit
 
 # Generate password hash for seeded accounts
 pnpm tsx scripts/generate-password.ts "your-password-here"

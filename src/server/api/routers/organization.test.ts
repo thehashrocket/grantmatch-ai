@@ -12,6 +12,23 @@ vi.hoisted(() => {
 		process.env.GOOGLE_CLIENT_SECRET ?? 'test-secret';
 });
 
+describe('organizationRouter without a session', () => {
+	// Reads the procedure list from the router, so one added later is covered too.
+	const procedureNames = Object.keys(organizationRouter._def.procedures);
+
+	it.each(procedureNames)('rejects %s', async (name) => {
+		const caller = organizationRouter.createCaller({
+			prisma: {} as unknown as PrismaClient,
+			session: null,
+			headers: new Headers(),
+		}) as unknown as Record<string, (input?: unknown) => Promise<unknown>>;
+
+		await expect(caller[name]()).rejects.toMatchObject({
+			code: 'UNAUTHORIZED',
+		});
+	});
+});
+
 describe('organizationRouter.updateProfile', () => {
 	it('does not reset match indexing when scoring fields are unchanged', async () => {
 		const organization = {

@@ -1,11 +1,8 @@
 // src/server/api/routers/organization.ts
 
 import { TRPCError } from '@trpc/server';
-import { router, publicProcedure, protectedProcedure } from '../trpc';
-import {
-	createOrganizationSchema,
-	updateOrganizationProfileSchema,
-} from '@/lib/validations/organization';
+import { router, protectedProcedure } from '../trpc';
+import { updateOrganizationProfileSchema } from '@/lib/validations/organization';
 import { SCORING_VERSION } from '@/lib/utils/org-grant-scoring';
 import { normalizeTags, normalizeText } from '@/lib/utils/normalizeTags';
 import { $Enums, type Prisma } from '@/prisma/generated/client';
@@ -27,42 +24,6 @@ const normalizePriorityKeywords = (values?: string[] | null) => {
 };
 
 export const organizationRouter = router({
-	create: publicProcedure
-		.input(createOrganizationSchema)
-		.mutation(async ({ ctx, input }) => {
-			const mission =
-				normalizeText(input.mission ?? input.description ?? null) ?? 'TBD';
-			const description = normalizeText(input.description);
-			const focusAreas =
-				input.focusAreas === undefined
-					? undefined
-					: normalizeTags(input.focusAreas);
-
-			const organization = await ctx.prisma.organization.create({
-				data: {
-					name: input.name,
-					address1: input.address1,
-					address2: input.address2,
-					city: input.city,
-					state: input.state,
-					zipCode: input.zipCode,
-					description: description ?? null,
-					focusAreas,
-					mission,
-					scoringVersion: SCORING_VERSION,
-					matchIndexStatus: 'NOT_STARTED',
-					matchIndexedCount: 0,
-					matchIndexedAt: null,
-					matchIndexError: null,
-					matchIndexErrorJson: [],
-					matchIndexCursor: null,
-					matchIndexClaimId: null,
-					matchIndexClaimedAt: null,
-				},
-			});
-
-			return organization;
-		}),
 	getProfile: protectedProcedure.query(async ({ ctx }) => {
 		const organizationId = ctx.session?.organizationId ?? null;
 		if (!organizationId) {

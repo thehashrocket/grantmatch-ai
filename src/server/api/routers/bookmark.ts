@@ -15,6 +15,13 @@ import type { PrismaClient } from '@/prisma/generated/client';
 import { ensureGrantMatches } from '@/server/grants/match/upsertGrantMatch';
 import { parseSubscoresJson } from '@/lib/utils/match-explanation';
 import { getListingUrl } from '@/lib/utils/listing-url';
+import {
+	bookmarkListQuery,
+	bookmarkStatusesQuery,
+	bookmarkTagsQuery,
+	countClosedBookmarks,
+	grantMatchesQuery,
+} from '@/server/bookmarks/queries';
 
 const BOOKMARK_LIMIT = 100;
 
@@ -30,33 +37,15 @@ const sortEnum = z.enum([
 	'FIT_DESC',
 ]);
 
-const bookmarkGrantSelect = {
-	id: true,
-	title: true,
-	url: true,
-	sourceRecordId: true,
-	deadline: true,
-	deadlineType: true,
-	fitScore: true,
-	fitScoreVersion: true,
-	fitScoreComputedAt: true,
-	source: true,
-	purpose: true,
-	estimatedTotalFunding: true,
-	awardFloor: true,
-	awardCeiling: true,
-	estimatedAwardAmounts: true,
-	eligibleApplicants: true,
-	eligibleGeographies: true,
-	status: true,
-	closedAt: true,
-	detailsStatus: true,
-	detailsFetchedAt: true,
-} satisfies Prisma.GrantSelect;
+type BookmarkGrant = NonNullable<
+	Awaited<
+		ReturnType<ReturnType<typeof bookmarkListQuery>['all']>
+	>[number]['grant']
+>;
 
-type BookmarkGrant = Prisma.GrantGetPayload<{
-	select: typeof bookmarkGrantSelect;
-}>;
+// The tags column allows NULL in the database, which Prisma 7 read as no tags.
+const toTagList = (tags: readonly (string | null)[] | null) =>
+	(tags ?? []).filter((tag) => tag !== null);
 
 const extractReasonsFromSubscores = (
 	subscoresJson: unknown,
@@ -189,30 +178,6 @@ const requireUserId = (ctx: {
 	return userId;
 };
 
-const buildOrderBy = (sort: z.infer<typeof sortEnum>) => {
-	switch (sort) {
-		case 'FIT_DESC':
-			// Will be re-sorted in memory using org-specific scores; keep deterministic tie-breaker.
-			return [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
-		case 'DEADLINE_ASC':
-			return [{ grant: { deadline: 'asc' as const } }, { id: 'desc' as const }];
-		case 'DEADLINE_DESC':
-			return [
-				{ grant: { deadline: 'desc' as const } },
-				{ id: 'desc' as const },
-			];
-		case 'TITLE_ASC':
-			return [{ grant: { title: 'asc' as const } }, { id: 'desc' as const }];
-		case 'AMOUNT_DESC':
-			return [
-				{ grant: { estimatedTotalFunding: 'desc' as const } },
-				{ id: 'desc' as const },
-			];
-		default:
-			return [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
-	}
-};
-
 export const bookmarkRouter = router({
 	toggle: protectedProcedure
 		.input(z.object({ grantId: z.string() }))
@@ -309,26 +274,22 @@ export const bookmarkRouter = router({
 	statusMap: protectedProcedure
 		.input(z.object({ grantIds: z.array(z.string()) }))
 		.query(async ({ ctx, input }) => {
-			const prismaClient = ctx.prisma;
 			const userId = requireUserId(ctx);
 			if (input.grantIds.length === 0) {
 				return {};
 			}
 
-			const bookmarks = await prismaClient.grantBookmark.findMany({
-				where: {
-					userId,
-					grantId: { in: input.grantIds },
-				},
-				select: { grantId: true, status: true, tags: true },
-			});
+			const bookmarks = await bookmarkStatusesQuery(
+				userId,
+				input.grantIds,
+			).all();
 
 			return bookmarks.reduce(
 				(acc, bookmark) => {
 					acc[bookmark.grantId] = {
 						isBookmarked: true as const,
 						status: bookmark.status,
-						tags: bookmark.tags,
+						tags: toTagList(bookmark.tags),
 					};
 					return acc;
 				},
@@ -372,21 +333,20 @@ export const bookmarkRouter = router({
 			const tagsAll = normalizeTags(filters?.tagsAll);
 			const searchTerm = filters?.search?.trim().toLowerCase();
 
-			const bookmarks = await prismaClient.grantBookmark.findMany({
-				where: {
-					userId,
-					...(filters?.bookmarkStatus
-						? { status: { in: filters.bookmarkStatus } }
-						: {}),
-					...(filters?.grantStatus
-						? { grant: { status: { in: filters.grantStatus } } }
-						: {}),
-					...(tagsAny.length ? { tags: { hasSome: tagsAny } } : {}),
-					...(tagsAll.length ? { tags: { hasEvery: tagsAll } } : {}),
+			const rows = await bookmarkListQuery(
+				userId,
+				{
+					bookmarkStatus: filters?.bookmarkStatus,
+					grantStatus: filters?.grantStatus,
+					tagsAny,
+					tagsAll,
 				},
-				orderBy: buildOrderBy(sort),
-				include: { grant: { select: bookmarkGrantSelect } },
-			});
+				sort,
+			).all();
+			// A bookmark always has its grant; the check is for the types.
+			const bookmarks = rows.flatMap(({ grant, tags, ...row }) =>
+				grant ? [{ ...row, grant, tags: toTagList(tags) }] : [],
+			);
 
 			const noteFiltered =
 				filters?.hasNote === true
@@ -432,18 +392,7 @@ export const bookmarkRouter = router({
 					grantIds,
 				});
 
-				const matches = await prismaClient.grantMatch.findMany({
-					where: {
-						organizationId,
-						grantId: { in: grantIds },
-					},
-					select: {
-						grantId: true,
-						fitScore: true,
-						explanation: true,
-						subscoresJson: true,
-					},
-				});
+				const matches = await grantMatchesQuery(organizationId, grantIds).all();
 
 				matchMap = matches.reduce<typeof matchMap>((acc, match) => {
 					const reasons = extractReasonsFromSubscores(match.subscoresJson);
@@ -497,16 +446,7 @@ export const bookmarkRouter = router({
 
 	closedSummary: protectedProcedure.query(async ({ ctx }) => {
 		const userId = requireUserId(ctx);
-		const closedCount = await ctx.prisma.grantBookmark.count({
-			where: {
-				userId,
-				grant: {
-					status: $Enums.GrantStatus.CLOSED,
-				},
-			},
-		});
-
-		return { closedCount };
+		return { closedCount: await countClosedBookmarks(userId) };
 	}),
 
 	removeClosed: protectedProcedure.mutation(async ({ ctx }) => {
@@ -723,12 +663,7 @@ export const bookmarkRouter = router({
 
 	getMyTags: protectedProcedure.query(async ({ ctx }) => {
 		const userId = requireUserId(ctx);
-		const prismaClient = ctx.prisma;
-
-		const bookmarks = await prismaClient.grantBookmark.findMany({
-			where: { userId },
-			select: { tags: true, updatedAt: true },
-		});
+		const bookmarks = await bookmarkTagsQuery(userId).all();
 
 		const counts = new Map<
 			string,
@@ -739,7 +674,7 @@ export const bookmarkRouter = router({
 		>();
 
 		for (const bookmark of bookmarks) {
-			for (const tag of bookmark.tags) {
+			for (const tag of toTagList(bookmark.tags)) {
 				const entry = counts.get(tag);
 				const lastUsedAt = bookmark.updatedAt ?? null;
 				if (!entry) {

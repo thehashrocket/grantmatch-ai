@@ -1,12 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import type { Prisma } from '@/prisma/generated/client';
+import type { PublicGrant } from '@/lib/public-grants';
 
-type GrantWithDetails = Prisma.GrantGetPayload<{
-	include: { details: true; attachments: true };
-}>;
-
-export function GrantBasicInfoCard({ grant }: { grant: GrantWithDetails }) {
+export function GrantBasicInfoCard({ grant }: { grant: PublicGrant }) {
 	const cfdaList =
 		Array.isArray(grant.cfdaList) && grant.cfdaList.length
 			? grant.cfdaList

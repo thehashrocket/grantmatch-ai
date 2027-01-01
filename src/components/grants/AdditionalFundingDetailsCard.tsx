@@ -1,12 +1,8 @@
 import { useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import type { Prisma } from '@/prisma/generated/client';
+import type { PublicGrant } from '@/lib/public-grants';
 
 type FundingValue = Record<string, unknown> | null | undefined;
-
-type GrantWithDetails = Prisma.GrantGetPayload<{
-	include: { details: true; attachments: true };
-}>;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -24,7 +20,7 @@ const stringify = (value: unknown): string | undefined => {
 };
 
 function normalizeFundingDetails(
-	baseGrant: GrantWithDetails,
+	baseGrant: PublicGrant,
 	funding: FundingValue,
 ): Record<string, string> | undefined {
 	if (!isObject(funding)) return undefined;
@@ -100,7 +96,7 @@ function normalizeFundingDetails(
 export function AdditionalFundingDetailsCard({
 	grant,
 }: {
-	grant: GrantWithDetails;
+	grant: PublicGrant;
 }) {
 	const details = useMemo(() => {
 		const rawFunding =

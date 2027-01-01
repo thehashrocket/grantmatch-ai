@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import type { Prisma } from '@/prisma/generated/client';
+import type { PublicGrant } from '@/lib/public-grants';
 
 type ApplicantType = { id?: string | null; description?: string | null };
 
@@ -13,10 +13,6 @@ type EligibilityValue = {
 	applicantTypes?: unknown;
 	applicantEligibilityDesc?: string;
 };
-
-type GrantWithDetails = Prisma.GrantGetPayload<{
-	include: { details: true; attachments: true };
-}>;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -54,7 +50,7 @@ const normalizeApplicants = (
 	return undefined;
 };
 
-function parseEligibility(grant: GrantWithDetails): {
+function parseEligibility(grant: PublicGrant): {
 	summary?: string;
 	applicantTypeNotes?: string;
 	eligibleApplicants?: string[];
@@ -89,7 +85,7 @@ function parseEligibility(grant: GrantWithDetails): {
 export function EligibilityRequirementsCard({
 	grant,
 }: {
-	grant: GrantWithDetails;
+	grant: PublicGrant;
 }) {
 	const eligibility = useMemo(() => parseEligibility(grant), [grant]);
 

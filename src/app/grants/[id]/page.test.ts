@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { findUnique, ensureGrantDetail } = vi.hoisted(() => ({
-	findUnique: vi.fn(),
+const { getGrantById, ensureGrantDetail } = vi.hoisted(() => ({
+	getGrantById: vi.fn(),
 	ensureGrantDetail: vi.fn(),
 }));
 
-vi.mock('@/lib/db', () => ({ db: { grant: { findUnique } } }));
+vi.mock('@/lib/db', () => ({ db: {} }));
+vi.mock('@/lib/public-grants', () => ({ getGrantById }));
 vi.mock('@/server/grants/ensureGrantDetail', () => ({ ensureGrantDetail }));
 vi.mock('./GrantDetailsClient', () => ({ default: () => null }));
 vi.mock('@/components/grants/GrantDetailsKick', () => ({
@@ -16,20 +17,21 @@ import GrantDetailsPage from './page';
 
 describe('GrantDetailsPage', () => {
 	beforeEach(() => {
-		findUnique.mockReset();
+		getGrantById.mockReset();
 		ensureGrantDetail.mockReset().mockResolvedValue({ fetched: false });
 	});
 
-	// The page is public and passes the whole record to the browser, so the
-	// query must never reach bookmarks or organization matches.
+	// The page is public and passes the whole record to the browser, so it must
+	// come from the public query, which never reaches bookmarks or matches.
 	it('loads only public grant data', async () => {
-		findUnique.mockResolvedValue({ id: 'grant-1', title: 'Grant', details: null });
+		getGrantById.mockResolvedValue({
+			id: 'grant-1',
+			title: 'Grant',
+			details: null,
+		});
 
 		await GrantDetailsPage({ params: Promise.resolve({ id: 'grant-1' }) });
 
-		expect(findUnique).toHaveBeenCalledWith({
-			where: { id: 'grant-1' },
-			include: { details: true, attachments: true },
-		});
+		expect(getGrantById).toHaveBeenCalledExactlyOnceWith('grant-1');
 	});
 });

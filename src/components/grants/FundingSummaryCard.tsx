@@ -1,11 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import type { Prisma } from '@/prisma/generated/client';
+import type { PublicGrant } from '@/lib/public-grants';
 
-type GrantWithDetails = Prisma.GrantGetPayload<{
-	include: { details: true; attachments: true };
-}>;
-
-export function FundingSummaryCard({ grant }: { grant: GrantWithDetails }) {
+export function FundingSummaryCard({ grant }: { grant: PublicGrant }) {
 	const rows: Array<[string, string | null | undefined | number | bigint]> = [
 		['Award Ceiling', grant.awardCeiling],
 		['Award Floor', grant.awardFloor],

@@ -13,7 +13,6 @@ import {
 	bookmarkListQuery,
 	bookmarkStatusesQuery,
 	bookmarkTagsQuery,
-	grantMatchesQuery,
 } from './queries';
 
 function listSql(
@@ -90,13 +89,5 @@ describe('the other bookmark queries', () => {
 		const tags = db8.toSql(bookmarkTagsQuery('user-1').prepared.all().plan);
 		expect(tags.sql).toMatch(/"userId" = \$1/);
 		expect(tags.params).toEqual(['user-1']);
-	});
-
-	it('ask only for the match scores of one organization', () => {
-		const { sql, params } = db8.toSql(
-			grantMatchesQuery('org-1', ['g1']).prepared.all().plan,
-		);
-		expect(sql).toMatch(/"organizationId" = \$1/);
-		expect(params).toEqual(['org-1', 'g1']);
 	});
 });

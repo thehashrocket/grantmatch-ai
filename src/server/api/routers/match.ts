@@ -1,6 +1,7 @@
 import { router, protectedProcedure } from '../trpc';
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
+import { grantMatchesQuery } from '@/server/grants/match/queries';
 import { ensureGrantMatches } from '@/server/grants/match/upsertGrantMatch';
 
 const MAX_GRANTS = 50;
@@ -45,18 +46,7 @@ export const matchRouter = router({
 
 			if (grantIds.length === 0) return {};
 
-			const matches = await ctx.prisma.grantMatch.findMany({
-				where: {
-					organizationId,
-					grantId: { in: grantIds },
-				},
-				select: {
-					grantId: true,
-					fitScore: true,
-					subscoresJson: true,
-					explanation: true,
-				},
-			});
+			const matches = await grantMatchesQuery(organizationId, grantIds).all();
 
 			return matches.reduce<
 				Record<

@@ -12,6 +12,7 @@ import { normalizeTags } from '@/lib/utils/normalizeTags';
 import type { GrantMatch } from '@/lib/types/grant';
 import { isUniqueViolation } from '@/lib/prisma8';
 import { $Enums } from '@/prisma/generated/client';
+import { grantMatchesQuery } from '@/server/grants/match/queries';
 import { ensureGrantMatches } from '@/server/grants/match/upsertGrantMatch';
 import { parseSubscoresJson } from '@/lib/utils/match-explanation';
 import { getListingUrl } from '@/lib/utils/listing-url';
@@ -30,7 +31,6 @@ import {
 	bookmarkTagsQuery,
 	bookmarksByIdQuery,
 	countClosedBookmarks,
-	grantMatchesQuery,
 	toTagList,
 } from '@/server/bookmarks/queries';
 

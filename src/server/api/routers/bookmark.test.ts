@@ -84,9 +84,12 @@ vi.mock('@/server/bookmarks/queries', () => {
 			ofUser(userId).filter(
 				(b) => grantOf(b)?.status === $Enums.GrantStatus.CLOSED,
 			).length,
-		grantMatchesQuery: () => query([]),
 	};
 });
+
+vi.mock('@/server/grants/match/queries', () => ({
+	grantMatchesQuery: () => ({ all: async () => [] }),
+}));
 
 vi.mock('@/server/bookmarks/mutations', () => {
 	const ofUser = (userId: string) =>

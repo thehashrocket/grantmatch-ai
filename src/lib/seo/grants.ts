@@ -1,10 +1,8 @@
 import type { Metadata } from 'next';
-import type { Grant, GrantDetail } from '@/prisma/generated/client';
+import type { PublicGrant } from '@/lib/public-grants';
 import { SITE_URL } from '@/lib/seo/site-url';
 import { getListingUrl } from '@/lib/utils/listing-url';
 import { isGrantOpen } from '@/lib/utils/open-grants';
-
-type GrantWithDetails = Grant & { details: GrantDetail | null };
 
 export function truncateDescription(
 	text: string | null | undefined,
@@ -14,7 +12,7 @@ export function truncateDescription(
 	return text.length <= maxLen ? text : `${text.slice(0, maxLen - 1)}…`;
 }
 
-export function grantMetadata(grant: GrantWithDetails): Metadata {
+export function grantMetadata(grant: PublicGrant): Metadata {
 	const rawDescription =
 		grant.details?.description ??
 		grant.details?.purpose ??
@@ -36,7 +34,7 @@ export function grantMetadata(grant: GrantWithDetails): Metadata {
 	};
 }
 
-export function grantJsonLd(grant: GrantWithDetails): Record<string, unknown> {
+export function grantJsonLd(grant: PublicGrant): Record<string, unknown> {
 	const description =
 		grant.details?.description ??
 		grant.details?.purpose ??

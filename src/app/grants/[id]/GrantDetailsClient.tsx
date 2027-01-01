@@ -10,7 +10,7 @@ import { AdditionalFundingDetailsCard } from '@/components/grants/AdditionalFund
 import { GrantBasicInfoCard } from '@/components/grants/GrantBasicInfoCard';
 import { FundingSummaryCard } from '@/components/grants/FundingSummaryCard';
 import { GrantListingLink } from '@/components/grants/GrantListingLink';
-import type { Prisma } from '@/prisma/generated/client';
+import type { PublicGrant } from '@/lib/public-grants';
 import type { GrantMatch } from '@/lib/types/grant';
 import { BookmarkButton } from '@/components/grants/BookmarkButton';
 import { BookmarkStatusSelect } from '@/components/grants/BookmarkStatusSelect';
@@ -26,13 +26,9 @@ import { Button } from '@/components/ui/button';
 import { describeDeadline } from '@/lib/utils/format-deadline';
 import { resolveBackTarget } from '@/lib/utils/return-to';
 
-type GrantData = Prisma.GrantGetPayload<{
-	include: { details: true; attachments: true };
-}>;
-
 interface GrantDetailsClientProps {
 	grantId: string;
-	initialGrant: GrantData;
+	initialGrant: PublicGrant;
 }
 
 export default function GrantDetailsClient({

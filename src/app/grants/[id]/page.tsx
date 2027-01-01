@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Script from 'next/script';
 import GrantDetailsClient from './GrantDetailsClient';
 import { db } from '@/lib/db';
+import { getGrantById } from '@/lib/public-grants';
 import { ensureGrantDetail } from '@/server/grants/ensureGrantDetail';
 import GrantDetailsKick from '@/components/grants/GrantDetailsKick';
 import { grantMetadata, grantJsonLd } from '@/lib/seo/grants';
@@ -17,10 +18,7 @@ export async function generateMetadata({
 	params: Promise<GrantPageParams>;
 }): Promise<Metadata> {
 	const { id } = await params;
-	const grant = await db.grant.findUnique({
-		where: { id },
-		include: { details: true },
-	});
+	const grant = await getGrantById(id);
 	if (!grant) return { title: 'Grant Not Found | GrantMatch AI' };
 	return grantMetadata(grant);
 }
@@ -31,14 +29,12 @@ export default async function GrantDetailsPage({
 	params: Promise<GrantPageParams>;
 }) {
 	const { id } = await params;
+	// Fetching and saving missing details still runs on Prisma 7.
 	await withTimeout(ensureGrantDetail(db, id), DETAIL_TIMEOUT_MS).catch(
 		() => {},
 	);
 
-	const grant = await db.grant.findUnique({
-		where: { id },
-		include: { details: true, attachments: true },
-	});
+	const grant = await getGrantById(id);
 
 	if (!grant) notFound();
 

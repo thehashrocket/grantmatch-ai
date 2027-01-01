@@ -1,215 +1,221 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => {
-	process.env.DATABASE_URL =
-		process.env.DATABASE_URL ?? 'postgres://user:pass@localhost:5432/testdb';
-
-	const grantFindMany = vi.fn();
-	const grantCount = vi.fn();
-	const grantGroupBy = vi.fn();
-	const grantFindUnique = vi.fn();
-
-	return { grantFindMany, grantCount, grantGroupBy, grantFindUnique };
-});
-
-vi.mock('@/lib/db', () => ({
-	db: {
-		grant: {
-			findMany: mocks.grantFindMany,
-			count: mocks.grantCount,
-			groupBy: mocks.grantGroupBy,
-			findUnique: mocks.grantFindUnique,
-		},
-	},
+// Stands in for the database: records each statement and returns the rows that
+// the test queued for it.
+const database = vi.hoisted(() => ({
+	statements: [] as { text: string; values: unknown[] }[],
+	respond: (_text: string): Record<string, unknown>[] => [],
 }));
+
+vi.mock('@/lib/prisma', async () => {
+	const { Pool } = await import('pg');
+	const pool = new Pool();
+	const client = {
+		on: () => client,
+		off: () => client,
+		once: () => client,
+		removeListener: () => client,
+		release: () => {},
+		query: async (config: { text: string; values?: unknown[] }) => {
+			const rows = database.respond(config.text);
+			database.statements.push({
+				text: config.text.replace(/\s+/g, ' '),
+				values: config.values ?? [],
+			});
+			return { rows, rowCount: rows.length };
+		},
+	};
+	pool.connect = (async () => client) as unknown as typeof pool.connect;
+	return { prismaPool: pool };
+});
 
 import {
 	getGrantById,
 	getGrantSources,
 	getIndexableGrantIds,
 	getPublicGrants,
+	openGrants,
 } from './public-grants';
 
-afterEach(() => {
-	vi.clearAllMocks();
+const isCount = (text: string) => /count\(/i.test(text);
+const grantStatements = () =>
+	database.statements.filter(({ text }) => text.includes('"Grant"'));
+const listStatement = () => {
+	const found = grantStatements().find(({ text }) => !isCount(text));
+	if (!found) throw new Error('No list query ran');
+	return found;
+};
+
+beforeEach(() => {
+	database.statements = [];
+	database.respond = (text) => (isCount(text) ? [{ total: '0' }] : []);
+});
+
+describe('openGrants', () => {
+	const run = async (now: Date) => {
+		await openGrants(now).select('id').all();
+		return listStatement();
+	};
+
+	it('keeps grants with no deadline type, as most synced grants have none', async () => {
+		const { text } = await run(new Date('2026-12-26T17:30:00Z'));
+		expect(text).toMatch(
+			/"deadlineType" IS NULL OR "Grant"\."deadlineType" != \$\d/,
+		);
+	});
+
+	it('keeps undated grants and drops past deadlines', async () => {
+		const { text, values } = await run(new Date('2026-12-26T17:30:00Z'));
+		expect(text).toMatch(/"deadline" IS NULL OR "Grant"\."deadline" >= \$\d/);
+		expect(JSON.stringify(values)).toContain('2026-12-26');
+	});
+
+	it('keeps a grant open on the evening of its due date in California', async () => {
+		const { values } = await run(new Date('2026-12-27T02:17:00Z'));
+		expect(JSON.stringify(values)).toContain('2026-12-26');
+		expect(JSON.stringify(values)).not.toContain('2026-12-27');
+	});
+
+	it('drops grants marked closed', async () => {
+		const { text, values } = await run(new Date());
+		expect(text).toMatch(/"status" != \$\d/);
+		expect(values.filter((value) => value === 'CLOSED')).toHaveLength(2);
+	});
 });
 
 describe('getPublicGrants', () => {
+	// A row as Postgres sends it, with every selected column.
+	const grantRow = {
+		id: 'g1',
+		title: 'Grant 1',
+		grantor: 'Agency',
+		source: 'FEDERAL',
+		deadline: null,
+		deadlineType: null,
+		estimatedTotalFunding: '5000',
+		awardFloor: null,
+		awardCeiling: null,
+		purpose: null,
+		eligibleApplicants: null,
+		updatedAt: '2026-12-26 01:17:00',
+	};
+
 	it('returns grants, total, page, limit, totalPages', async () => {
-		const fakeGrants = [{ id: 'g1', title: 'Grant 1' }];
-		mocks.grantFindMany.mockResolvedValue(fakeGrants);
-		mocks.grantCount.mockResolvedValue(1);
-
-		const result = await getPublicGrants({});
-
-		expect(result.grants).toEqual(fakeGrants);
-		expect(result.total).toBe(1);
-		expect(result.page).toBe(1);
-		expect(result.totalPages).toBe(1);
-	});
-
-	it('filters by source when provided', async () => {
-		mocks.grantFindMany.mockResolvedValue([]);
-		mocks.grantCount.mockResolvedValue(0);
-
-		await getPublicGrants({ source: 'FEDERAL' });
-
-		const whereArg = mocks.grantFindMany.mock.calls.at(-1)?.[0]?.where;
-		expect(whereArg?.source).toBe('FEDERAL');
-	});
-
-	it('does not add source filter when omitted', async () => {
-		mocks.grantFindMany.mockResolvedValue([]);
-		mocks.grantCount.mockResolvedValue(0);
-
-		await getPublicGrants({});
-
-		const whereArg = mocks.grantFindMany.mock.calls.at(-1)?.[0]?.where;
-		expect(whereArg?.source).toBeUndefined();
-	});
-
-	it('calculates skip correctly for page 2', async () => {
-		mocks.grantFindMany.mockResolvedValue([]);
-		mocks.grantCount.mockResolvedValue(50);
-
-		await getPublicGrants({ page: 2, limit: 10 });
-
-		const args = mocks.grantFindMany.mock.calls.at(-1)?.[0];
-		expect(args?.skip).toBe(10);
-		expect(args?.take).toBe(10);
-	});
-
-	it('lists the soonest deadline first and grants without one last', async () => {
-		mocks.grantFindMany.mockResolvedValue([]);
-		mocks.grantCount.mockResolvedValue(0);
-
-		await getPublicGrants({});
-
-		const { orderBy } = mocks.grantFindMany.mock.calls.at(-1)?.[0] ?? {};
-		expect(orderBy?.[0]).toEqual({ deadline: { sort: 'asc', nulls: 'last' } });
-	});
-
-	it('breaks ties on newest, then on the unique id, so pages stay stable', async () => {
-		mocks.grantFindMany.mockResolvedValue([]);
-		mocks.grantCount.mockResolvedValue(0);
-
-		await getPublicGrants({ page: 2 });
-
-		const { orderBy } = mocks.grantFindMany.mock.calls.at(-1)?.[0] ?? {};
-		expect(orderBy?.slice(1)).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
-	});
-
-	it('uses the same order on a single-source list', async () => {
-		mocks.grantFindMany.mockResolvedValue([]);
-		mocks.grantCount.mockResolvedValue(0);
-
-		await getPublicGrants({});
-		await getPublicGrants({ source: 'CALIFORNIA' });
-
-		const [all, bySource] = mocks.grantFindMany.mock.calls.map(
-			([args]) => args.orderBy,
-		);
-		expect(bySource).toEqual(all);
-	});
-
-	it('computes totalPages correctly', async () => {
-		mocks.grantFindMany.mockResolvedValue([]);
-		mocks.grantCount.mockResolvedValue(25);
+		database.respond = (text) =>
+			isCount(text) ? [{ total: '25' }] : [grantRow];
 
 		const result = await getPublicGrants({ limit: 10 });
 
-		expect(result.totalPages).toBe(3);
-	});
-
-	it('excludes CLOSED grants via where clause', async () => {
-		mocks.grantFindMany.mockResolvedValue([]);
-		mocks.grantCount.mockResolvedValue(0);
-
-		await getPublicGrants({});
-
-		const whereArg = mocks.grantFindMany.mock.calls.at(-1)?.[0]?.where;
-		expect(whereArg?.status?.not).toBe('CLOSED');
-		expect(whereArg?.AND).toContainEqual({
-			OR: [{ deadlineType: null }, { deadlineType: { not: 'CLOSED' } }],
+		expect(result.grants).toMatchObject([
+			{ id: 'g1', title: 'Grant 1', estimatedTotalFunding: BigInt(5000) },
+		]);
+		expect(result).toMatchObject({
+			total: 25,
+			page: 1,
+			limit: 10,
+			totalPages: 3,
 		});
 	});
 
-	it('selects no bookmark, organization or score data', async () => {
-		mocks.grantFindMany.mockResolvedValue([]);
-		mocks.grantCount.mockResolvedValue(0);
+	it('filters the list and the count by source when provided', async () => {
+		await getPublicGrants({ source: 'FEDERAL' });
 
+		expect(grantStatements()).toHaveLength(2);
+		for (const { text, values } of grantStatements()) {
+			expect(text).toMatch(/"source" = \$\d/);
+			expect(values).toContain('FEDERAL');
+		}
+	});
+
+	it('does not add a source filter when omitted', async () => {
 		await getPublicGrants({});
 
-		const selected = Object.keys(
-			mocks.grantFindMany.mock.calls.at(-1)?.[0]?.select ?? {},
-		);
-		expect(selected).toContain('title');
-		for (const field of ['bookmarks', 'grantMatches', 'fitScore']) {
-			expect(selected).not.toContain(field);
+		for (const { text } of grantStatements()) {
+			expect(text).not.toMatch(/"source" = /);
+		}
+	});
+
+	it('skips the earlier pages', async () => {
+		await getPublicGrants({ page: 2, limit: 10 });
+
+		expect(listStatement().text).toMatch(/LIMIT 10 OFFSET 10$/);
+	});
+
+	it('lists the soonest deadline first, undated grants last, and keeps pages stable', async () => {
+		const order =
+			'ORDER BY "Grant"."deadline" ASC NULLS LAST, "Grant"."createdAt" DESC, "Grant"."id" DESC';
+
+		await getPublicGrants({});
+		expect(listStatement().text).toContain(order);
+
+		database.statements = [];
+		await getPublicGrants({ source: 'CALIFORNIA' });
+		expect(listStatement().text).toContain(order);
+	});
+
+	it('selects no bookmark, organization or score data', async () => {
+		await getPublicGrants({});
+
+		const { text } = listStatement();
+		expect(text).toContain('"title"');
+		for (const name of ['Bookmark', 'GrantMatch', 'Organization', 'fitScore']) {
+			expect(text).not.toContain(name);
 		}
 	});
 });
 
 describe('getGrantById', () => {
-	it('returns grant with details when found', async () => {
-		const fakeGrant = { id: 'g1', details: { description: 'desc' } };
-		mocks.grantFindUnique.mockResolvedValue(fakeGrant);
+	it('loads the grant with its details and attachments, and nothing private', async () => {
+		await getGrantById('g1');
 
-		const result = await getGrantById('g1');
-
-		expect(result).toEqual(fakeGrant);
-		expect(mocks.grantFindUnique.mock.calls.at(-1)?.[0]?.where?.id).toBe('g1');
+		const { text, values } = listStatement();
+		expect(values).toContain('g1');
+		expect(text).toContain('"GrantDetail"');
+		expect(text).toContain('"GrantAttachment"');
+		for (const name of ['"GrantBookmark"', '"GrantMatch"', '"Organization"']) {
+			expect(text).not.toContain(name);
+		}
 	});
 
-	it('returns null when grant not found', async () => {
-		mocks.grantFindUnique.mockResolvedValue(null);
-
-		const result = await getGrantById('nonexistent');
-
-		expect(result).toBeNull();
+	it('returns null when the grant is not found', async () => {
+		expect(await getGrantById('nonexistent')).toBeNull();
 	});
 });
 
 describe('getIndexableGrantIds', () => {
-	it('returns id and updatedAt fields', async () => {
-		const fakeIds = [
-			{ id: 'g1', updatedAt: new Date() },
-			{ id: 'g2', updatedAt: new Date() },
+	it('lists open grants, newest change first, within the sitemap limit', async () => {
+		database.respond = () => [
+			{ id: 'g1', updatedAt: '2026-12-26 01:17:00' },
+			{ id: 'g2', updatedAt: '2026-12-25 01:17:00' },
 		];
-		mocks.grantFindMany.mockResolvedValue(fakeIds);
 
 		const result = await getIndexableGrantIds();
 
-		expect(result).toEqual(fakeIds);
-	});
-
-	it('excludes CLOSED grants', async () => {
-		mocks.grantFindMany.mockResolvedValue([]);
-
-		await getIndexableGrantIds();
-
-		const whereArg = mocks.grantFindMany.mock.calls.at(-1)?.[0]?.where;
-		expect(whereArg?.status?.not).toBe('CLOSED');
+		expect(result).toEqual([
+			{ id: 'g1', updatedAt: new Date('2026-12-26T01:17:00Z') },
+			{ id: 'g2', updatedAt: new Date('2026-12-25T01:17:00Z') },
+		]);
+		const { text, values } = listStatement();
+		expect(text).toMatch(/ORDER BY "Grant"\."updatedAt" DESC LIMIT 50000$/);
+		expect(values).toContain('CLOSED');
 	});
 });
 
 describe('getGrantSources', () => {
-	it('maps groupBy results to source strings', async () => {
-		mocks.grantGroupBy.mockResolvedValue([
-			{ source: 'FEDERAL' },
-			{ source: 'CALIFORNIA' },
-		]);
+	it('returns each source that has an open grant', async () => {
+		database.respond = () => [
+			{ source: 'FEDERAL', total: '3' },
+			{ source: 'CALIFORNIA', total: '1' },
+		];
 
-		const result = await getGrantSources();
-
-		expect(result).toEqual(['FEDERAL', 'CALIFORNIA']);
+		expect(await getGrantSources()).toEqual(['FEDERAL', 'CALIFORNIA']);
+		expect(grantStatements()[0].text).toMatch(/GROUP BY "Grant"\."source"/);
+		expect(grantStatements()[0].values).toContain('CLOSED');
 	});
 
-	it('returns empty array when no sources', async () => {
-		mocks.grantGroupBy.mockResolvedValue([]);
+	it('returns an empty list when there are none', async () => {
+		database.respond = () => [];
 
-		const result = await getGrantSources();
-
-		expect(result).toEqual([]);
+		expect(await getGrantSources()).toEqual([]);
 	});
 });

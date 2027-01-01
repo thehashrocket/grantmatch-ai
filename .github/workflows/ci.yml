@@ -81,8 +81,8 @@ jobs:
       - name: Generate Prisma client
         run: pnpm prisma7 generate
 
-      # Prisma 8 runs beside Prisma 7 and reads the same schema. Nothing in the
-      # app uses it yet; this fails if a schema change is one it can't read.
+      # Prisma 8 runs beside Prisma 7 and reads the same schema. Code that uses
+      # `db8` needs this, and it fails if a schema change is one it can't read.
       - name: Emit Prisma 8 contract
         run: pnpm prisma contract emit
 

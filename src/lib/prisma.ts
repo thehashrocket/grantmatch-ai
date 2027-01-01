@@ -13,7 +13,9 @@ const globalForPrisma = globalThis as unknown as {
 	prisma: PrismaClient | undefined;
 };
 
-const prismaPool =
+// Exported so Prisma 8 (./prisma8) shares these connections instead of opening
+// its own while both versions run side by side.
+export const prismaPool =
 	globalForPrisma.prismaPool ??
 	new Pool({
 		connectionString,

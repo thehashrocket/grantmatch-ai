@@ -62,7 +62,7 @@ GrantMatch AI streamlines the grant discovery process by:
    - Optional: `RESEND_API_KEY` for email notifications
 3. **Provision database**: `./start-database.sh` (regenerates local password)
 4. **Run migrations**: `pnpm prisma7 migrate dev`
-5. **Generate Prisma client**: `pnpm prisma7 generate`
+5. **Generate Prisma clients**: `pnpm prisma7 generate && pnpm prisma contract emit`
 6. **Start dev server**: `pnpm dev` (runs on port 3005 with Turbopack)
 
 ## Application Structure
@@ -126,7 +126,7 @@ GrantMatch AI streamlines the grant discovery process by:
 - **Migrations**: `pnpm prisma7 migrate dev` - Apply schema changes to database
 - **Generate client**: `pnpm prisma7 generate` - Regenerate Prisma client after schema changes
 - **Prisma 8 contract**: `pnpm prisma contract emit` - Regenerate it after schema changes
-- Prisma 7 and 8 are installed side by side. The app and all migrations use Prisma 7 (`prisma7`, `prisma7.config.js`). `prisma` is now Prisma 8 (`prisma.config.ts`), which only writes its contract to `src/prisma/generated/prisma8`. Do not run `prisma db sign` or `prisma db migrate`: previews share the production database.
+- Prisma 7 and 8 are installed side by side. Migrations and most queries use Prisma 7 (`prisma7`, `prisma7.config.js`, `db` from `src/lib/db.ts`). `prisma` is now Prisma 8 (`prisma.config.ts`), which writes its contract to `src/prisma/generated/prisma8`; code that has moved over uses `db8` from `src/lib/prisma8.ts`, on the same connection pool. Do not run `prisma db sign` or `prisma db migrate`: previews share the production database.
 - **Import California grants**: `pnpm import:california` - Parse `source_files/california-grants-portal-data.csv` via the unified ingestion core
 - **Sync CA grants (CKAN)**: `pnpm sync:ca-grants` - Runs the CKAN-based nightly sync locally (uses unified ingestion core)
 - **Sync Federal grants (index)**: `pnpm sync:federal-grants` - Runs the Grants.gov index ingest (no detail fetch; details are on-demand)
@@ -164,7 +164,7 @@ GrantMatch AI streamlines the grant discovery process by:
 ## Migrations (dev)
 
 - Apply schema changes: `pnpm prisma7 migrate dev` (or `pnpm prisma7 migrate reset` to wipe dev data).
-- Regenerate client after schema updates: `pnpm prisma7 generate`.
+- Regenerate both clients after schema updates: `pnpm prisma7 generate && pnpm prisma contract emit`.
 
 ## Development & Testing
 

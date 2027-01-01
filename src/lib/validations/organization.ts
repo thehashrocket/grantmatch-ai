@@ -11,18 +11,6 @@ const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
 		.preprocess((val: unknown) => (val === '' ? undefined : val), schema)
 		.optional();
 
-export const createOrganizationSchema = z.object({
-	name: z.string().min(1, 'Name is required'),
-	description: z.string().optional(),
-	focusAreas: z.array(z.string()).optional(),
-	address1: z.string().min(1, 'Address is required'),
-	address2: z.string().optional(),
-	city: z.string().min(1, 'City is required'),
-	state: z.string().min(1, 'State is required'),
-	zipCode: z.string().min(1, 'ZIP code is required'),
-	mission: z.string().max(2000).optional(),
-});
-
 export const updateOrganizationProfileSchema = z
 	.object({
 		entityType: emptyToUndefined(

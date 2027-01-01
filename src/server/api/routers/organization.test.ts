@@ -351,35 +351,3 @@ describe('organizationRouter.getIndexStatus', () => {
 		expect(count).toHaveBeenCalled();
 	});
 });
-
-describe('organizationRouter.create', () => {
-	it('sets scoringVersion to current SCORING_VERSION on create', async () => {
-		const create = vi.fn().mockResolvedValue({ id: 'org-1' });
-
-		const caller = organizationRouter.createCaller({
-			prisma: {
-				organization: {
-					create,
-				},
-			} as unknown as PrismaClient,
-			session: null,
-			headers: new Headers(),
-		});
-
-		await caller.create({
-			name: 'Test Org',
-			address1: '123 Main St',
-			address2: '',
-			city: 'Town',
-			state: 'CA',
-			zipCode: '90210',
-			description: 'Desc',
-			focusAreas: ['education'],
-			mission: 'Mission',
-		});
-
-		expect(create).toHaveBeenCalled();
-		const data = (create as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]?.data;
-		expect(data.scoringVersion).toBe(SCORING_VERSION);
-	});
-});

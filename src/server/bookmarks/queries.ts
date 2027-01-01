@@ -146,9 +146,3 @@ export function bookmarksByIdQuery(userId: string, ids: string[]) {
 		.where((b) => b.id.in(ids))
 		.select('id', 'tags');
 }
-
-export function grantMatchesQuery(organizationId: string, grantIds: string[]) {
-	return db8.orm.public.GrantMatch.where({ organizationId })
-		.where((match) => match.grantId.in(grantIds))
-		.select('grantId', 'fitScore', 'explanation', 'subscoresJson');
-}

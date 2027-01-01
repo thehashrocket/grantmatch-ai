@@ -1,77 +1,131 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => {
-	const grantFindMany = vi.fn();
-	const grantCount = vi.fn();
-	const grantMatchFindMany = vi.fn();
-	const grantMatchCount = vi.fn();
+// Stands in for the database: records each statement, and finds one grant to score.
+const database = vi.hoisted(() => ({
+	statements: [] as { text: string; values: unknown[] }[],
+}));
+const ensureGrantMatches = vi.hoisted(() => vi.fn());
 
-	process.env.DATABASE_URL =
-		process.env.DATABASE_URL ?? 'postgres://user:pass@localhost:5432/testdb';
-
-	return { grantFindMany, grantCount, grantMatchFindMany, grantMatchCount };
+vi.mock('@/lib/prisma', async () => {
+	const { Pool } = await import('pg');
+	const pool = new Pool();
+	const client = {
+		on: () => client,
+		off: () => client,
+		once: () => client,
+		removeListener: () => client,
+		release: () => {},
+		query: async (config: { text: string; values?: unknown[] }) => {
+			const text = config.text.replace(/\s+/g, ' ');
+			database.statements.push({ text, values: config.values ?? [] });
+			if (/count\(/i.test(text)) return { rows: [{ total: 1 }], rowCount: 1 };
+			if (/^SELECT "Grant"\."id" AS "id" FROM/.test(text)) {
+				return { rows: [{ id: 'g1' }], rowCount: 1 };
+			}
+			return { rows: [], rowCount: 0 };
+		},
+	};
+	pool.connect = (async () => client) as unknown as typeof pool.connect;
+	return { prismaPool: pool };
 });
 
-vi.mock('@/lib/db', () => ({
-	db: {
-		grant: {
-			findMany: mocks.grantFindMany,
-			count: mocks.grantCount,
-		},
-		grantMatch: {
-			findMany: mocks.grantMatchFindMany,
-			count: mocks.grantMatchCount,
-		},
-	},
-}));
-
+vi.mock('@/lib/db', () => ({ db: {} }));
 vi.mock('@/server/grants/match/upsertGrantMatch', () => ({
-	ensureGrantMatches: vi
-		.fn()
-		.mockResolvedValue({ createdCount: 0, updatedCount: 0 }),
+	ensureGrantMatches,
 }));
 
+import type { GrantSearchFilters } from '@/lib/types/grant';
 import { PrismaGrantRepository } from './GrantRepository';
 
-const filters = {
+const filters: GrantSearchFilters = {
 	textSearch: '',
 	minFunding: '',
 	maxFunding: '',
 	minDeadline: '',
 	maxDeadline: '',
 	deadlineWithinDays: '',
-	minFitScore: '8',
+	minFitScore: '',
 	maxFitScore: '',
 	source: 'ALL',
-	sort: 'FIT_DESC' as const,
+	sort: 'FIT_DESC',
 };
+const repository = new PrismaGrantRepository();
 
-describe('PrismaGrantRepository org-aware pagination', () => {
-	it('counts grant matches with fit score filters for totals', async () => {
-		mocks.grantFindMany.mockResolvedValue([{ id: 'g1' }]);
-		mocks.grantMatchFindMany.mockResolvedValue([
-			{
-				fitScore: 9.1,
-				subscoresJson: null,
-				explanation: null,
-				grant: {},
-			},
+const grantStatements = () =>
+	database.statements.filter(({ text }) => text.includes('"Grant"'));
+
+async function search(overrides: Partial<GrantSearchFilters>) {
+	await repository.findWithFilters({ ...filters, ...overrides });
+	const [statement] = grantStatements();
+	return statement;
+}
+
+beforeEach(() => {
+	database.statements = [];
+	ensureGrantMatches.mockReset();
+});
+
+describe('findWithFilters', () => {
+	it('hides past deadlines and keeps grants without one', async () => {
+		const { text } = await search({});
+		expect(text).toMatch(/"deadline" >= \$1.* OR .*"deadline" IS NULL/);
+	});
+
+	it('leaves out grants without a deadline when a deadline is asked for', async () => {
+		const { text, values } = await search({ minDeadline: '2026-05-01' });
+		expect(text).not.toContain('IS NULL');
+		expect(values).toHaveLength(1);
+	});
+
+	it('looks for the text in the title and the purpose', async () => {
+		const { text, values } = await search({ textSearch: 'youth' });
+		expect(text).toMatch(/"title" ILIKE \$2.* OR .*"purpose" ILIKE \$3/);
+		expect(values.slice(1)).toEqual(['%youth%', '%youth%']);
+	});
+
+	it('filters by funding, source and fit score', async () => {
+		const { values } = await search({
+			minFunding: '1000',
+			maxFunding: '5000',
+			source: 'CALIFORNIA',
+			minFitScore: '5',
+			maxFitScore: '9.5',
+		});
+		expect(values.slice(1).map(String)).toEqual([
+			'1000',
+			'5000',
+			'CALIFORNIA',
+			'5',
+			'9.5',
 		]);
-		mocks.grantMatchCount.mockResolvedValue(1);
+	});
+});
 
-		const repo = new PrismaGrantRepository();
-		const result = await repo.findWithFiltersPaginatedForOrg(
-			filters,
+describe('findWithFiltersPaginatedForOrg', () => {
+	it("filters and counts by the organization's own fit scores", async () => {
+		const { total } = await repository.findWithFiltersPaginatedForOrg(
+			{ ...filters, minFitScore: '8' },
 			1,
 			10,
 			'org-1',
 		);
 
-		expect(result.total).toBe(1);
-		expect(mocks.grantMatchCount).toHaveBeenCalledTimes(1);
-		const whereArg = mocks.grantMatchCount.mock.calls[0][0].where;
-		expect(whereArg.organizationId).toBe('org-1');
-		expect(whereArg.fitScore).toEqual({ gte: 8 });
-		expect(whereArg.grant).toBeDefined();
+		expect(total).toBe(1);
+		const [candidates, ...matches] = grantStatements();
+		expect(candidates.values).not.toContain(8);
+		expect(matches).toHaveLength(2);
+		for (const { text, values } of matches) {
+			expect(text).toMatch(/"GrantMatch"\."organizationId" = \$1/);
+			expect(text).toMatch(/"GrantMatch"\."fitScore" >= \$\d/);
+			expect(values[0]).toBe('org-1');
+			expect(values).toContain(8);
+		}
+	});
+
+	it('scores the grants of the page before reading them', async () => {
+		await repository.findWithFiltersPaginatedForOrg(filters, 1, 10, 'org-1');
+		expect(ensureGrantMatches).toHaveBeenCalledWith(
+			expect.objectContaining({ organizationId: 'org-1', grantIds: ['g1'] }),
+		);
 	});
 });

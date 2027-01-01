@@ -19,25 +19,13 @@ vi.mock('@/server/grants/match/upsertGrantMatch', () => {
 	return { ensureGrantMatches };
 });
 
-const createCaller = (overrides?: {
-	prisma?: {
-		grantMatch?: { findMany?: (...args: unknown[]) => Promise<unknown> };
-	};
-	organizationId?: string | null;
-}) =>
+const grantMatchesQuery = vi.hoisted(() => vi.fn());
+vi.mock('@/server/grants/match/queries', () => ({ grantMatchesQuery }));
+
+const createCaller = () =>
 	matchRouter.createCaller({
-		prisma: {
-			grantMatch: {
-				findMany:
-					overrides?.prisma?.grantMatch?.findMany ??
-					(vi.fn().mockResolvedValue([]) as unknown),
-			},
-		} as unknown as PrismaClient,
-		session: {
-			userId: 'user-1',
-			role: 'USER',
-			organizationId: overrides?.organizationId ?? 'org-1',
-		},
+		prisma: {} as PrismaClient,
+		session: { userId: 'user-1', role: 'USER', organizationId: 'org-1' },
 		headers: new Headers(),
 	});
 
@@ -65,20 +53,21 @@ describe('matchRouter', () => {
 	});
 
 	it('scoreMap returns a keyed map of fit scores', async () => {
-		const findMany = vi.fn().mockResolvedValue([
-			{
-				grantId: 'g1',
-				fitScore: 9.1,
-				subscoresJson: { eligibility: 1 },
-				explanation: 'match',
-			},
-		]);
-		const caller = createCaller({
-			prisma: { grantMatch: { findMany } },
+		grantMatchesQuery.mockReturnValue({
+			all: async () => [
+				{
+					grantId: 'g1',
+					fitScore: 9.1,
+					subscoresJson: { eligibility: 1 },
+					explanation: 'match',
+				},
+			],
 		});
 
-		const result = await caller.scoreMap({ grantIds: ['g1', 'g2'] });
-		expect(findMany).toHaveBeenCalled();
+		const result = await createCaller().scoreMap({
+			grantIds: ['g1', 'g2', 'g1'],
+		});
+		expect(grantMatchesQuery).toHaveBeenCalledWith('org-1', ['g1', 'g2']);
 		expect(result).toEqual({
 			g1: {
 				fitScore: 9.1,

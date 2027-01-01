@@ -1,54 +1,59 @@
 // src/lib/repositories/GrantRepository.ts
 
+import { and, type ModelAccessor, or } from '@prisma/orm-postgres/orm-client';
 import { db } from '@/lib/db';
+import { db8 } from '@/lib/prisma8';
 import { ensureGrantMatches } from '@/server/grants/match/upsertGrantMatch';
 import type { GrantSearchFilters } from '@/lib/types/grant';
 import { startOfDeadlineDay } from '@/lib/utils/deadline-day';
-import type { Prisma } from '@/prisma/generated/client';
 import type { $Enums } from '@/prisma/generated/client';
+import type { Contract } from '@/prisma/generated/prisma8/contract';
 
-const grantSelect = {
-	id: true,
-	title: true,
-	url: true,
-	sourceRecordId: true,
-	deadline: true,
-	deadlineType: true,
-	openDate: true,
-	openDateType: true,
-	stateAgency: true,
-	matchFunding: true,
-	estimatedTotalFunding: true,
-	awardFloor: true,
-	awardCeiling: true,
-	estimatedAwardAmounts: true,
-	fundsDisbursment: true,
-	currentAsOf: true,
-	grantor: true,
-	portalId: true,
-	opportunityType: true,
-	purpose: true,
-	eligibleApplicants: true,
-	eligibleGeographies: true,
-	fitScore: true,
-	fitScoreVersion: true,
-	fitScoreComputedAt: true,
-	createdAt: true,
-	updatedAt: true,
-	source: true,
-	status: true,
-	closedAt: true,
-	detailsStatus: true,
-	detailsFetchedAt: true,
-} satisfies Prisma.GrantSelect;
+const grantFields = [
+	'id',
+	'title',
+	'url',
+	'sourceRecordId',
+	'deadline',
+	'deadlineType',
+	'openDate',
+	'openDateType',
+	'stateAgency',
+	'matchFunding',
+	'estimatedTotalFunding',
+	'awardFloor',
+	'awardCeiling',
+	'estimatedAwardAmounts',
+	'fundsDisbursment',
+	'currentAsOf',
+	'grantor',
+	'portalId',
+	'opportunityType',
+	'purpose',
+	'eligibleApplicants',
+	'eligibleGeographies',
+	'fitScore',
+	'fitScoreVersion',
+	'fitScoreComputedAt',
+	'createdAt',
+	'updatedAt',
+	'source',
+	'status',
+	'closedAt',
+	'detailsStatus',
+	'detailsFetchedAt',
+] as const;
 
-export type GrantRecord = Prisma.GrantGetPayload<{
-	select: typeof grantSelect;
-}>;
+type Sort = GrantSearchFilters['sort'];
+type GrantColumns = ModelAccessor<Contract, 'Grant', 'public'>;
+
+export type GrantRecord = Awaited<
+	ReturnType<ReturnType<typeof grantsQuery>['all']>
+>[number];
 
 export type GrantMatchRecord = {
 	fitScore: number;
-	subscoresJson: Prisma.JsonValue | null;
+	subscoresJson: unknown;
 	explanation: string | null;
 	grant: GrantRecord;
 };
@@ -71,15 +76,7 @@ export interface GrantRepository {
 
 export class PrismaGrantRepository implements GrantRepository {
 	async findWithFilters(filters: GrantSearchFilters): Promise<GrantRecord[]> {
-		const { grantWhere } = this.buildWhereConditions(filters);
-		const whereClause =
-			Object.keys(grantWhere).length > 0 ? grantWhere : undefined;
-
-		return db.grant.findMany({
-			where: whereClause,
-			orderBy: this.buildOrderBy(filters.sort),
-			select: grantSelect,
-		});
+		return grantsQuery(filters).all();
 	}
 
 	async findWithFiltersPaginated(
@@ -87,22 +84,14 @@ export class PrismaGrantRepository implements GrantRepository {
 		page: number,
 		pageSize: number,
 	): Promise<{ grants: GrantRecord[]; total: number }> {
-		const { grantWhere } = this.buildWhereConditions(filters);
-		const whereClause =
-			Object.keys(grantWhere).length > 0 ? grantWhere : undefined;
-		const skip = (page - 1) * pageSize;
-
-		const [grants, total] = await Promise.all([
-			db.grant.findMany({
-				where: whereClause,
-				orderBy: this.buildOrderBy(filters.sort),
-				select: grantSelect,
-				skip,
-				take: pageSize,
-			}),
-			db.grant.count({
-				where: whereClause,
-			}),
+		const [grants, { total }] = await Promise.all([
+			grantsQuery(filters)
+				.offset((page - 1) * pageSize)
+				.limit(pageSize)
+				.all(),
+			filteredGrants(filters).aggregate((grants) => ({
+				total: grants.count(),
+			})),
 		]);
 
 		return { grants, total };
@@ -114,242 +103,205 @@ export class PrismaGrantRepository implements GrantRepository {
 		pageSize: number,
 		organizationId: string,
 	): Promise<{ matches: GrantMatchRecord[]; total: number }> {
-		const { grantWhere, matchFitScoreWhere } = this.buildWhereConditions(
-			filters,
-			{ includeFitScore: false },
-		);
-		const skip = (page - 1) * pageSize;
-		const ensureTake = Math.min(pageSize * 2, 200);
+		const offset = (page - 1) * pageSize;
 
 		// Precompute matches for the slice of grants we’re about to read to keep pagination stable.
-		const candidateGrantIds = await db.grant.findMany({
-			where: grantWhere,
-			orderBy: this.buildOrderBy(filters.sort),
-			select: { id: true },
-			skip,
-			take: ensureTake,
-		});
+		// The fit score filter is left out: it applies to the organization's own scores below.
+		const candidates = await sortGrants(
+			filteredGrants({ ...filters, minFitScore: '', maxFitScore: '' }),
+			filters.sort,
+		)
+			.select('id')
+			.offset(offset)
+			.limit(Math.min(pageSize * 2, 200))
+			.all();
 
-		if (candidateGrantIds.length > 0) {
-			const grantIds = candidateGrantIds.map((grant) => grant.id);
+		if (candidates.length > 0) {
+			// Scoring writes, so it still runs on Prisma 7.
 			await ensureGrantMatches({
 				prisma: db,
 				organizationId,
-				grantIds,
+				grantIds: candidates.map((grant) => grant.id),
 			});
 		}
 
-		const matchWhere: Prisma.GrantMatchWhereInput = {
-			organizationId,
-			...(matchFitScoreWhere ? { fitScore: matchFitScoreWhere } : {}),
-			grant: grantWhere,
-		};
-
-		const [matches, total] = await Promise.all([
-			db.grantMatch.findMany({
-				where: matchWhere,
-				orderBy: this.buildMatchOrderBy(filters.sort),
-				select: {
-					fitScore: true,
-					subscoresJson: true,
-					explanation: true,
-					grant: { select: grantSelect },
-				},
-				skip,
-				take: pageSize,
-			}),
-			db.grantMatch.count({ where: matchWhere }),
+		const matches = filteredMatches(filters, organizationId);
+		const [rows, { total }] = await Promise.all([
+			sortMatches(matches, filters.sort)
+				.select('fitScore', 'subscoresJson', 'explanation')
+				.include('grant', (grant) => grant.select(...grantFields))
+				.offset(offset)
+				.limit(pageSize)
+				.all(),
+			matches.aggregate((matches) => ({ total: matches.count() })),
 		]);
 
-		return { matches, total };
+		return {
+			// A match always has its grant; the check is for the types.
+			matches: rows.flatMap(({ grant, ...match }) =>
+				grant ? [{ ...match, grant }] : [],
+			),
+			total,
+		};
 	}
 
 	async findById(id: string): Promise<GrantRecord | null> {
-		return db.grant.findUnique({
-			where: { id },
-			select: grantSelect,
-		});
+		return db8.orm.public.Grant.where({ id })
+			.select(...grantFields)
+			.first();
+	}
+}
+
+function grantsQuery(filters: GrantSearchFilters) {
+	return sortGrants(filteredGrants(filters), filters.sort).select(
+		...grantFields,
+	);
+}
+
+function filteredGrants(filters: GrantSearchFilters) {
+	const { gte, lte } = fitScoreRange(filters);
+	return db8.orm.public.Grant.where(grantFilter(filters))
+		.with(
+			(grants) => gte !== undefined && grants.where((g) => g.fitScore.gte(gte)),
+		)
+		.with(
+			(grants) => lte !== undefined && grants.where((g) => g.fitScore.lte(lte)),
+		);
+}
+
+function filteredMatches(filters: GrantSearchFilters, organizationId: string) {
+	const { gte, lte } = fitScoreRange(filters);
+	return db8.orm.public.GrantMatch.where({ organizationId })
+		.where((match) => match.grant.some(grantFilter(filters)))
+		.with(
+			(matches) =>
+				gte !== undefined && matches.where((m) => m.fitScore.gte(gte)),
+		)
+		.with(
+			(matches) =>
+				lte !== undefined && matches.where((m) => m.fitScore.lte(lte)),
+		);
+}
+
+/** Every filter except the fit score, which is a column of the grant or of the match. */
+function grantFilter(filters: GrantSearchFilters) {
+	const { textSearch, minFunding, maxFunding, source } = filters;
+	const deadline = deadlineFilter(filters);
+
+	return (grant: GrantColumns) =>
+		and(
+			deadline(grant),
+			...(textSearch
+				? [
+						or(
+							grant.title.ilike(`%${textSearch}%`),
+							grant.purpose.ilike(`%${textSearch}%`),
+						),
+					]
+				: []),
+			...(minFunding
+				? [grant.estimatedTotalFunding.gte(BigInt(minFunding))]
+				: []),
+			...(maxFunding
+				? [grant.estimatedTotalFunding.lte(BigInt(maxFunding))]
+				: []),
+			...(source && source !== 'ALL'
+				? [grant.source.eq(source as $Enums.GrantSource)]
+				: []),
+		);
+}
+
+function deadlineFilter({
+	minDeadline,
+	maxDeadline,
+	deadlineWithinDays,
+}: GrantSearchFilters) {
+	const latest = maxDeadline ? new Date(maxDeadline) : null;
+	latest?.setHours(23, 59, 59, 999);
+	const between = (grant: GrantColumns, start: Date, end: Date | null) =>
+		and(grant.deadline.gte(start), ...(end ? [grant.deadline.lte(end)] : []));
+
+	if (minDeadline) {
+		const start = new Date(minDeadline);
+		start.setHours(0, 0, 0, 0);
+		return (grant: GrantColumns) => between(grant, start, latest);
 	}
 
-	private buildWhereConditions(
-		filters: GrantSearchFilters,
-		options: { includeFitScore?: boolean } = {},
-	): {
-		grantWhere: Prisma.GrantWhereInput;
-		matchFitScoreWhere?: Prisma.FloatFilter;
-	} {
-		const includeFitScore = options.includeFitScore ?? true;
-		const whereConditions: Prisma.GrantWhereInput = {};
-		let matchFitScoreWhere: Prisma.FloatFilter | undefined;
-
-		if (filters.textSearch) {
-			whereConditions.OR = [
-				{ title: { contains: filters.textSearch, mode: 'insensitive' } },
-				{ purpose: { contains: filters.textSearch, mode: 'insensitive' } },
-			];
-		}
-
-		if (filters.minFunding || filters.maxFunding) {
-			whereConditions.estimatedTotalFunding = {
-				...(filters.minFunding ? { gte: BigInt(filters.minFunding) } : {}),
-				...(filters.maxFunding ? { lte: BigInt(filters.maxFunding) } : {}),
-			} as Prisma.GrantWhereInput['estimatedTotalFunding'];
-		}
-
-		const deadlineWithinDays =
-			filters.deadlineWithinDays && filters.deadlineWithinDays !== ''
-				? Number(filters.deadlineWithinDays)
-				: null;
-
-		if (filters.minDeadline) {
-			const minDeadline = new Date(filters.minDeadline);
-			minDeadline.setHours(0, 0, 0, 0);
-
-			const deadlineFilter: Prisma.GrantWhereInput['deadline'] = {
-				gte: minDeadline,
-			};
-
-			if (filters.maxDeadline) {
-				const maxDeadline = new Date(filters.maxDeadline);
-				maxDeadline.setHours(23, 59, 59, 999);
-				deadlineFilter.lte = maxDeadline;
-			}
-
-			whereConditions.deadline = deadlineFilter;
-		} else if (deadlineWithinDays && !Number.isNaN(deadlineWithinDays)) {
-			const start = startOfDeadlineDay();
-			const end = new Date(start);
-			end.setUTCDate(start.getUTCDate() + deadlineWithinDays);
-			end.setUTCHours(23, 59, 59, 999);
-
-			whereConditions.deadline = {
-				gte: start,
-				lte: end,
-			};
-		} else {
-			const today = startOfDeadlineDay();
-
-			const defaultDeadlineConditions: Prisma.GrantWhereInput[] = [
-				{ deadline: { gte: today } },
-				{ deadline: null },
-			];
-
-			if (filters.maxDeadline) {
-				const maxDeadline = new Date(filters.maxDeadline);
-				maxDeadline.setHours(23, 59, 59, 999);
-				defaultDeadlineConditions[0] = {
-					deadline: {
-						gte: today,
-						lte: maxDeadline,
-					},
-				};
-			}
-
-			if (whereConditions.OR) {
-				whereConditions.AND = [
-					{ OR: whereConditions.OR },
-					{ OR: defaultDeadlineConditions },
-				];
-				delete whereConditions.OR;
-			} else {
-				whereConditions.OR = defaultDeadlineConditions;
-			}
-		}
-
-		if (filters.source && filters.source !== 'ALL') {
-			whereConditions.source = filters.source as $Enums.GrantSource;
-		}
-
-		if (filters.minFitScore || filters.maxFitScore) {
-			const fitScoreFilter: Prisma.FloatFilter = {};
-			if (filters.minFitScore) {
-				const minScore = parseFloat(filters.minFitScore);
-				if (!Number.isNaN(minScore)) {
-					fitScoreFilter.gte = minScore;
-				}
-			}
-
-			if (filters.maxFitScore) {
-				const maxScore = parseFloat(filters.maxFitScore);
-				if (!Number.isNaN(maxScore)) {
-					fitScoreFilter.lte = maxScore;
-				}
-			}
-
-			if (Object.keys(fitScoreFilter).length > 0) {
-				if (includeFitScore) {
-					whereConditions.fitScore = fitScoreFilter;
-				} else {
-					matchFitScoreWhere = fitScoreFilter;
-				}
-			}
-		}
-
-		return { grantWhere: whereConditions, matchFitScoreWhere };
+	const today = startOfDeadlineDay();
+	const days = Number(deadlineWithinDays);
+	if (deadlineWithinDays && days) {
+		const end = new Date(today);
+		end.setUTCDate(today.getUTCDate() + days);
+		end.setUTCHours(23, 59, 59, 999);
+		return (grant: GrantColumns) => between(grant, today, end);
 	}
 
-	private buildOrderBy(
-		sort: GrantSearchFilters['sort'],
-	): Prisma.GrantOrderByWithRelationInput[] {
-		const sortOption = sort ?? 'FIT_DESC';
-		const fitScoreOrder: Prisma.SortOrderInput = {
-			sort: 'desc',
-			nulls: 'last',
-		};
-		switch (sortOption) {
-			case 'DEADLINE_ASC':
-				return [
-					{ deadline: { sort: 'asc', nulls: 'last' } },
-					{ fitScore: fitScoreOrder },
-					{ createdAt: 'desc' },
-				];
-			case 'DEADLINE_DESC':
-				return [
-					{ deadline: { sort: 'desc', nulls: 'last' } },
-					{ fitScore: fitScoreOrder },
-					{ createdAt: 'desc' },
-				];
-			case 'NEWEST':
-				return [
-					{ createdAt: 'desc' },
-					{ fitScore: fitScoreOrder },
-					{ id: 'desc' },
-				];
-			default:
-				return [
-					{ fitScore: fitScoreOrder },
-					{ createdAt: 'desc' },
-					{ id: 'desc' },
-				];
-		}
-	}
+	// Otherwise hide past deadlines, and keep grants that have none.
+	return (grant: GrantColumns) =>
+		or(between(grant, today, latest), grant.deadline.isNull());
+}
 
-	private buildMatchOrderBy(
-		sort: GrantSearchFilters['sort'],
-	): Prisma.GrantMatchOrderByWithRelationInput[] {
-		const fitScoreOrder = 'desc' as const;
-		const sortOption = sort ?? 'FIT_DESC';
-		switch (sortOption) {
-			case 'DEADLINE_ASC':
-				return [
-					{ grant: { deadline: { sort: 'asc', nulls: 'last' } } },
-					{ fitScore: fitScoreOrder },
-					{ grantId: 'desc' },
-				];
-			case 'DEADLINE_DESC':
-				return [
-					{ grant: { deadline: { sort: 'desc', nulls: 'last' } } },
-					{ fitScore: fitScoreOrder },
-					{ grantId: 'desc' },
-				];
-			case 'NEWEST':
-				return [
-					{ grant: { createdAt: 'desc' } },
-					{ fitScore: fitScoreOrder },
-					{ grantId: 'desc' },
-				];
-			default:
-				return [{ fitScore: fitScoreOrder }, { grantId: 'desc' }];
-		}
+function fitScoreRange({ minFitScore, maxFitScore }: GrantSearchFilters) {
+	const parse = (score?: string) => {
+		const value = Number.parseFloat(score ?? '');
+		return Number.isNaN(value) ? undefined : value;
+	};
+	return { gte: parse(minFitScore), lte: parse(maxFitScore) };
+}
+
+function sortGrants(grants: ReturnType<typeof filteredGrants>, sort: Sort) {
+	switch (sort) {
+		case 'DEADLINE_ASC':
+			return grants.orderBy([
+				(g) => g.deadline.asc({ nulls: 'last' }),
+				(g) => g.fitScore.desc({ nulls: 'last' }),
+				(g) => g.createdAt.desc(),
+			]);
+		case 'DEADLINE_DESC':
+			return grants.orderBy([
+				(g) => g.deadline.desc({ nulls: 'last' }),
+				(g) => g.fitScore.desc({ nulls: 'last' }),
+				(g) => g.createdAt.desc(),
+			]);
+		case 'NEWEST':
+			return grants.orderBy([
+				(g) => g.createdAt.desc(),
+				(g) => g.fitScore.desc({ nulls: 'last' }),
+				(g) => g.id.desc(),
+			]);
+		default:
+			return grants.orderBy([
+				(g) => g.fitScore.desc({ nulls: 'last' }),
+				(g) => g.createdAt.desc(),
+				(g) => g.id.desc(),
+			]);
+	}
+}
+
+function sortMatches(matches: ReturnType<typeof filteredMatches>, sort: Sort) {
+	switch (sort) {
+		case 'DEADLINE_ASC':
+			return matches.orderBy([
+				(m) => m.grant.deadline.asc({ nulls: 'last' }),
+				(m) => m.fitScore.desc(),
+				(m) => m.grantId.desc(),
+			]);
+		case 'DEADLINE_DESC':
+			return matches.orderBy([
+				(m) => m.grant.deadline.desc({ nulls: 'last' }),
+				(m) => m.fitScore.desc(),
+				(m) => m.grantId.desc(),
+			]);
+		case 'NEWEST':
+			return matches.orderBy([
+				(m) => m.grant.createdAt.desc(),
+				(m) => m.fitScore.desc(),
+				(m) => m.grantId.desc(),
+			]);
+		default:
+			return matches.orderBy([
+				(m) => m.fitScore.desc(),
+				(m) => m.grantId.desc(),
+			]);
 	}
 }
